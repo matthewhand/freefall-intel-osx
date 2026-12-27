@@ -2,6 +2,8 @@
 
 This unofficial fork of [Freefall](https://github.com/walidboulanouar/freefall) adds support for building and running the app on Intel Macs (x86_64) with macOS 14 or later.
 
+**AI setup** — This fork assumes a network-hosted model for screen analysis and planning, such as a LiteLLM server on your LAN. Running those models directly on an Intel Mac is untested, and we have no plans to test it. We tested on-device speech recognition separately with Parakeet v3.
+
 - **Python dependencies** — The installer checks for Rust and finds Homebrew’s OpenSSL 3 so it can compile the pinned `cryptography` version, which has no Intel Mac wheel.
 - **Swift compatibility** — Swift 6.0 uses the app’s existing fallback for translated app names because the macOS 15.2 SDK lacks the newer lookup method.
 - **Updates** — Freefall detects the Mac’s architecture and shows Intel rebuild instructions instead of offering an Apple silicon download.

@@ -109,19 +109,76 @@ RATES = {
         "Standard car 35 for 1 km, then 6.50/km to 10 km and 7/km to 20 km",
         "https://thailand.go.th/public/index.php/issue-focus-detail/009_127",
     ),
+    "da nang": (
+        "VND",
+        "Car reference 30,500 up to 2 km + 17,000/km to 12 km",
+        "https://gayogayo.com/en/guides/da-nang-grab-green-sm-taxi-fares",
+    ),
+    "george town": (
+        "MYR",
+        "Penang heritage zone short Grab ride, MYR 8–15 midpoint, check pickup",
+        "https://riderchris.com/george-town-penang-travel-guide-local-food-heritage/",
+    ),
+    "ubud": (
+        "IDR",
+        "Local short car ride, IDR 40,000–70,000 midpoint, check pickup restrictions",
+        "https://accessiapass.com/en/blog/grab-gojek-di-bali-di-mana-tidak-boleh-dijemput",
+    ),
     "kyoto": ("JPY", "Miyako 500 for 1 km, then 100 per 279 m", "https://www.117385.com/en/taxi/"),
 }
 
 
-def estimate(city, car):
-    city = city.split(",")[0].strip().lower()
+# Base fare, included metres, metres per 100 units, reference.
+METERS = {
+    "tokyo": (500, 1000, 232, "https://taxi-tokyo.or.jp/call/pricelist.html"),
+    "osaka": (600, 1200, 231, "https://www.osakataxi.or.jp/fare/"),
+    "kobe": (500, 850, 225, "https://kobetaxi.jp/price/"),
+    "sapporo": (600, 1050, 272, "https://www.sk-taxi.or.jp/taxi-service/guide/"),
+    "nagoya": (500, 910, 232, "https://www.meitakyo.com/price/"),
+    "hiroshima": (700, 1150, 300, "https://www.hiroko-group.co.jp/taxi/unchin.html"),
+    "kanazawa": (700, 1220, 226, "https://www.taxi-ishikawa.jp/fare/index.html"),
+    "fukuoka": (600, 1100, 287, "https://www.taxi-fukcty.or.jp/charge/"),
+    "seoul": (4800, 1600, 131, "https://english.seoul.go.kr/policy/transportation/modes-of-transport/taxi/"),
+}
+
+
+def estimate(city, car, start=""):
+    location = city.lower()
+    city = location.split(",")[0].strip()
+    if city == "george town" and "penang" not in location:
+        return [""] * 4
+    if car and city in METERS:
+        base, included, step, url = METERS[city]
+        total = base + 100 * math.ceil(max(0, car["metres"] - included) / step)
+        tariff = f"{base} for {included} m, then 100 per {step} m"
+        if city == "tokyo":
+            tariff += " (23 wards)"
+        if city == "sapporo" and start and (start[5:] >= "12-10" or start[5:] <= "03-26"):
+            total = round(total * 1.2)
+            tariff += ", approx. 20% winter uplift"
+        limit = {"tokyo": 9000, "kanazawa": 9000, "sapporo": 7000, "fukuoka": 9000}.get(city)
+        if limit and total > limit:
+            total -= round((total - limit) * 0.1)
+            tariff += f", 10% off excess over {limit}"
+        return [total, "KRW" if city == "seoul" else "JPY", tariff, url]
+    if car and city == "singapore" and car["metres"] <= 10000:
+        unit = 0.27 if "2026-03-24" <= start <= "2027-02-28" else 0.26
+        steps = math.ceil(max(0, car["metres"] - 1000) / 400)
+        return [
+            round(4.60 + steps * unit, 2), "SGD",
+            f"CDG Prius off-peak 4.60 for 1 km, then {unit} per 400 m, excludes surcharges",
+            "https://www.cdgtaxi.com.sg/fares_oct/",
+        ]
     if not car or city not in RATES:
         return ["", "", "", ""]
     m = car["metres"]
     k = m / 1000
-    if city == "bangkok" and k > 20:
+    if k > {"bangkok": 20, "george town": 3, "ubud": 5, "da nang": 12}.get(city, math.inf):
         return ["", "", "", ""]
     total = {
+        "da nang": round(30_500 + 17_000 * max(0, k - 2), -2),
+        "george town": 11.5,
+        "ubud": 55_000,
         "hobart": 5.4 + 2.47 * k,
         "melbourne": 5.25 + 2.037 * k,
         "sydney": 5.17 + 2.61 * min(k, 12) + 2.37 * max(0, k - 12),
@@ -162,7 +219,7 @@ def transport(t, x):
         return [""] * len(HEADERS)
     r = cached(t, x)
     walk, car = r.get("foot", {}), r.get("car", {})
-    fare = estimate(t["city"], car) if t["adults"] <= 4 else ["", "", "", ""]
+    fare = estimate(t["city"], car, t.get("start", "")) if t["adults"] <= 4 else ["", "", "", ""]
     note = "One way. Daytime weekday per car, reference rates checked Dec 2026. Excludes traffic, waiting, tolls and extras. Confirm before travel."
     if not r:
         note = "Open planner to check route"

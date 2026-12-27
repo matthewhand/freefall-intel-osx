@@ -334,3 +334,30 @@ def test_incomplete_grid_falls_back_to_individual_images(monkeypatch, tmp_path):
     assert calls == [2, 1, 1]
     assert batch[0][0]["audit"] != batch[1][0]["audit"]
     assert all(p["result"] == "Not visible" for p, _ in batch)
+
+
+def test_southeast_asia_transport_scope():
+    from freefall.stays.routes import estimate
+
+    car = {"metres": 2500, "minutes": 6}
+    assert estimate("George Town, Penang, Malaysia", car)[:2] == [11.5, "MYR"]
+    assert not estimate("George Town, Cayman Islands", car)[0]
+    assert estimate("Ubud, Bali", car)[:2] == [55000, "IDR"]
+    assert estimate("Da Nang, Vietnam", car)[:2] == [39000, "VND"]
+    for city in ("George Town, Penang", "Ubud", "Da Nang"):
+        assert not estimate(city, dict(car, metres=13000))[0]
+
+
+def test_daytime_meter_steps_and_dates():
+    from freefall.stays.routes import METERS, estimate
+
+    for city, (base, included, step, source) in METERS.items():
+        assert estimate(city, {"metres": included})[0] == base
+        assert estimate(city, {"metres": included + step})[0] == base + 100
+        assert estimate(city, {"metres": included + step + 1})[0] == base + 200
+        assert source.startswith("https://")
+    assert estimate("Sapporo, Japan", {"metres": 900}, "2027-01-19")[:2] == [720, "JPY"]
+    assert estimate("Sapporo", {"metres": 900}, "2027-03-27")[0] == 600
+    assert estimate("Seoul", {"metres": 1601})[:2] == [4900, "KRW"]
+    assert estimate("Singapore", {"metres": 1400}, "2027-02-28")[0] == 4.87
+    assert estimate("Singapore", {"metres": 1400}, "2027-03-01")[0] == 4.86

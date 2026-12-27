@@ -108,7 +108,12 @@ class Mirror:
         self.page = p = context.new_page()
         p.set_default_timeout(30000)
         existing = url_for(self.key)
-        p.goto(existing or BASE + "create", wait_until="domcontentloaded", timeout=120000)
+        reusable = next((tab for tab in context.pages if existing and tab.url.startswith(existing)), None)
+        if reusable:
+            p.close()
+            self.page = p = reusable
+        else:
+            p.goto(existing or BASE + "create", wait_until="domcontentloaded", timeout=120000)
         p.wait_for_url(re.compile(r"^https://docs.google.com/spreadsheets/d/[A-Za-z0-9_-]+/edit"), timeout=95000)
         self.url = p.url.split("/edit")[0] + "/edit"
         if existing and existing != self.url:

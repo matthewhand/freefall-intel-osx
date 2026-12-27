@@ -33,7 +33,7 @@ def contact(images):
     for i, im in enumerate(images):
         x, y = i % columns * 384, i // columns * 300
         view = ImageOps.contain(im, (378, 267))
-        page.paste(view, (x + (384 - view.width) // 2, y + 29))
+        page.paste(view, (x + (384 - view.width) // 2, y + 29 + (267 - view.height) // 2))
         draw.text((x + 10, y + 1), str(i + 1), fill="white", font_size=23)
     page.thumbnail((930, 738))
     return page

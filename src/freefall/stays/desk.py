@@ -4,7 +4,7 @@ import json
 import re
 import secrets
 import threading
-import webbrowser
+from queue import Empty, Queue
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -14,6 +14,7 @@ from .records import ROOT, amenity, approve, band, km, save, stats, trip
 
 _lock = threading.Lock()
 _server = None
+_pending = None
 _active = None
 _stop = threading.Event()
 
@@ -105,7 +106,10 @@ def action(d):
     t.pop("error", None)
     save(t)
     _active = t["id"]
-    threading.Thread(target=run, args=(t, job), daemon=True).start()
+    if _pending is not None:
+        _pending.put((t, job))
+    else:
+        threading.Thread(target=run, args=(t, job), daemon=True).start()
     return dict(id=t["id"])
 
 
@@ -167,12 +171,34 @@ def launch():
 
 
 def main(args):
+    """Keep the CLI dashboard and its live tasks on the same Chromium thread."""
+    global _pending
     url = launch()
-    if args.no_open:
-        print(url, flush=True)
-    else:
-        webbrowser.open(url)
     try:
-        threading.Event().wait()
+        if args.no_open:
+            print(url, flush=True)
+            threading.Event().wait()
+            return
+        from .live import workspace, shared
+
+        with workspace() as context:
+            _pending = Queue()
+            shared.context = context
+            page = context.pages[0] if context.pages else context.new_page()
+            page.goto(url)
+            while not page.is_closed():
+                try:
+                    task = _pending.get_nowait()
+                except Empty:
+                    page.wait_for_timeout(300)
+                    continue
+                run(*task)
+                if not page.is_closed():
+                    page.bring_to_front()
     except KeyboardInterrupt:
+        pass
+    finally:
+        _pending = None
+        if "shared" in locals():
+            shared.context = None
         _server.shutdown()

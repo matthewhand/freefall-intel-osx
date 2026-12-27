@@ -1,9 +1,11 @@
 """Freefall's dedicated Chromium profile. Authentication is always manual."""
 
 from pathlib import Path
+from threading import local
 from contextlib import contextmanager
 from playwright.sync_api import sync_playwright
 
+shared = local()
 PROFILE = Path.home() / "Library/Application Support/Freefall/SheetsProfile"
 HOME = "https://docs.google.com/spreadsheets/u/0/"
 

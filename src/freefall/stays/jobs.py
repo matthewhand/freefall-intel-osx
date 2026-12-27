@@ -1,15 +1,23 @@
 """Foreground browser work on an isolated thread. No desktop input or checkout."""
 
 import threading
+from contextlib import nullcontext
 
 from .browser import browser, gallery, search, urls
 from .records import authorized, enrich, save, now
-from .live import workspace
+from .live import workspace, shared
 from .sheets import Mirror
 from .vision import scan
 
 
 def session(t):
+    active = getattr(shared, "context", None)
+    if active is not None:
+        if t["sample"]:
+            from .sample import DemoPages
+
+            return nullcontext(DemoPages(active))
+        return nullcontext(active)
     return workspace() if t.get("live") and not t["sample"] else browser(sample=t["sample"], visible=not t["sample"])
 
 
@@ -31,7 +39,7 @@ def sync_now(t):
     if t["sample"]:
         raise ValueError("Cannot sync an offline demo")
     t.pop("syncError", None)
-    with workspace() as context:
+    with session(t) as context:
         push(t, context)
 
 

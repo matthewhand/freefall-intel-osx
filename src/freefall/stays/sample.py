@@ -27,3 +27,15 @@ def demo(x):
     for p in x["photos"]:
         p.update(result="Unclear", evidence="Simulation only", model="demo")
     x["status"] = "Simulated"
+
+
+class DemoPages:
+    """Intercept only demo requests, leaving the dashboard and signed-in tabs alone."""
+
+    def __init__(self, context):
+        self.context = context
+
+    def new_page(self):
+        page = self.context.new_page()
+        page.route("**/*", serve)
+        return page

@@ -41,7 +41,7 @@ uv pip install 'playwright==1.56.0'
 .venv/bin/freefall stays
 ```
 
-After restarting the app, **Open accommodation research** in Background mode with full-screen capture also opens the dashboard. Drive mode is unnecessary. The dashboard opens in your default browser. One Freefall Chromium profile handles travel sites and Google Sheets. Keep it dedicated to research. Close other Freefall sessions using that profile before starting.
+After restarting the app, **Open accommodation research** in Background mode with full-screen capture also opens the dashboard. Drive mode is unnecessary. The CLI opens the dashboard, travel sites and Google Sheets in one Chromium profile. The app shortcut opens the dashboard in the default browser and uses the Freefall Chromium profile for research and Sheets. Keep it dedicated to research. Close other Freefall sessions using that profile before starting.
 
 1. Enter a city, dates, adults, and currency for one room. For flexible trips, prefer local off-peak weekdays unless travelling for a specific event. Enter a landmark and its latitude and longitude for straight-line distance estimates where hotel map pins are available.
 2. **Search prices** reads public Booking.com and Airbnb cards. The dashboard shows search links, advertised stay totals and the low, median and high prices. A listing may require a member login. Check conditions, taxes, dates and location before relying on a quote. The Booking.com adapter adds separately displayed charges in the same currency when it recognises them. Sites may return surrounding towns, duplicates across sites, or incomplete quotes.

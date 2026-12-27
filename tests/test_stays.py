@@ -161,3 +161,39 @@ def test_retry_confirms_failed_candidate_alone():
     vision.scan(x, fetch=lambda u: Image.new("RGB", (150, 150), (0, int(u), 0)), classify=classify)
     assert batches == [["1"], ["2"]]
     assert x["status"] == "Reviewed"
+
+
+def test_cli_reuses_browser_for_search_sheets_and_demo(monkeypatch):
+    pytest.importorskip("playwright")
+    from freefall.stays import jobs
+    from freefall.stays.sample import DemoPages
+
+    context = object()
+    monkeypatch.setattr(jobs.shared, "context", context, raising=False)
+    t = sample()
+    for live in (True, False):
+        t["live"] = live
+        with jobs.session(t) as c:
+            assert c is context
+    t["sample"] = True
+    with jobs.session(t) as c:
+        assert isinstance(c, DemoPages) and c.context is context
+
+
+@pytest.mark.parametrize("size", [(220, 900), (1024, 140), (500, 500)])
+def test_grid_preserves_all_corners_and_centres_image(size):
+    from PIL import ImageDraw, ImageChops, ImageOps
+
+    source = Image.new("RGB", size, "orange")
+    pen = ImageDraw.Draw(source)
+    for (x, y), colour in zip(
+        [(0, 0), (size[0] - 1, 0), (0, size[1] - 1), (size[0] - 1, size[1] - 1)], ["red", "green", "blue", "purple"]
+    ):
+        pen.ellipse((x - 30, y - 30, x + 30, y + 30), fill=colour)
+    grid = vision.contact([source])
+    tile = ImageOps.contain(source, (378, 267))
+    x = (384 - tile.width) // 2
+    y = 29 + (267 - tile.height) // 2
+    actual = grid.crop((x, y, x + tile.width, y + tile.height))
+    assert ImageChops.difference(tile, actual).getbbox() is None
+    assert len(set(actual.getpixel((u, v)) for u in (0, tile.width - 1) for v in (0, tile.height - 1))) == 4

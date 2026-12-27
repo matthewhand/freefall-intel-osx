@@ -84,8 +84,15 @@ def investigate(t, stop: threading.Event):
                             page.close()
                     if stop.is_set():
                         return
+                    if t.get("routing") and not t.get("routeError"):
+                        from .routes import calculate
+
+                        try:
+                            calculate(t, x)
+                        except Exception as exc:
+                            t["routeError"] = type(exc).__name__ + " from routing. Check map links instead."
                     x["status"] = "Inspecting"
-                    save(t)
+                    push(t, context, mirror)
                     if t["sample"]:
                         from .sample import demo
 

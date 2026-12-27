@@ -1,5 +1,6 @@
 """Offline sign-off, vision and export checks. No external credentials."""
 
+import json
 import threading
 
 import httpx
@@ -75,12 +76,12 @@ def test_sheets_raw_verify():
     t = sample()
     data = export.rows(t)
     assert data[1][0] == "'=1+1"
-    assert len(data[0]) == 27
+    assert len(data[0]) == 29
     assert len(export.table(t).splitlines()) == 5
     from freefall.stays import sheets
 
-    assert len(sheets.data(t)[0]) == 26
-    assert all(len(row) == 26 for row in sheets.data(t))
+    assert len(sheets.data(t)[0]) == 44
+    assert all(len(row) == 44 for row in sheets.data(t))
     t["sample"] = True
     with pytest.raises(ValueError):
         sheets.Mirror(None, t)
@@ -155,7 +156,7 @@ def test_retry_confirms_failed_candidate_alone():
 
     def classify(batch):
         batches.append([p["url"] for p, im in batch])
-        for p, im in batch:
+        for p, _im in batch:
             p.update(result="Not visible", evidence="")
 
     vision.scan(x, fetch=lambda u: Image.new("RGB", (150, 150), (0, int(u), 0)), classify=classify)
@@ -197,3 +198,98 @@ def test_grid_preserves_all_corners_and_centres_image(size):
     actual = grid.crop((x, y, x + tile.width, y + tile.height))
     assert ImageChops.difference(tile, actual).getbbox() is None
     assert len(set(actual.getpixel((u, v)) for u in (0, tile.width - 1) for v in (0, tile.height - 1))) == 4
+
+
+@pytest.mark.parametrize(
+    "text,wording",
+    [
+        ("Private bathroom\nBath\nShower", "Yes"),
+        ("Bath or shower", "Ambiguous"),
+        ("Shower\nBathrobe", "Not listed in room amenities"),
+        ("", "Not checked"),
+    ],
+)
+def test_claim_is_separate_from_photos(text, wording):
+    from freefall.stays.sheets import data
+
+    t = sample()
+    x = t["offers"][0]
+    x["amenities"] = text
+    assert r.listed(x) == wording
+    assert data(t)[1][3:5] == ["", ""]
+    x["photos"] = [{"scope": "Property", "result": "Tub visible", "url": "fixture"}]
+    assert data(t)[1][10] == wording
+    assert data(t)[1][14] == 1
+
+
+def test_audit_matches_tile_numbers_to_individual_photos(monkeypatch, tmp_path):
+    from freefall.stays import audit
+
+    class Model:
+        class timing:
+            truncated = False
+
+        async def stream(self, messages, **kwargs):
+            if "Which photos" in messages[0].content:
+                yield '{"candidates":[2]}'
+            else:
+                yield '{"tub":"yes","evidence":"white rim and basin"}'
+
+    monkeypatch.setattr(vision, "get_provider", lambda _: Model())
+    original = audit.Audit
+    monkeypatch.setattr(audit, "Audit", lambda x, records: original(x, records, root=tmp_path))
+    batch = [({"number": n, "scope": "Quoted room"}, Image.new("RGB", (160, 300))) for n in [10, 11]]
+    vision.review(batch, item={"name": "Fixture"})
+    events = [json.loads(line) for line in (tmp_path / "Audit" / "muse.jsonl").read_text().splitlines()]
+    assert [e["event"] for e in events] == ["prompt", "response", "prompt", "response", "verdict"]
+    assert events[2]["photos"][0]["number"] == 11
+    assert events[3]["request"] == events[2]["request"]
+    assert events[4]["photos"][1]["result"] == "Tub visible"
+    assert events[4]["photos"][0]["result"] == "Not visible"
+    assert "white rim" in events[3]["response"]
+
+
+def test_route_units_and_fare_rules(tmp_path, monkeypatch):
+    from freefall.stays import routes
+    from freefall.stays.sheets import data
+
+    monkeypatch.setattr(routes, "ROUTES", tmp_path)
+    t = sample()
+    x = t["offers"][0]
+    t["city"] = "Hobart, Australia"
+    x["point"] = [0.25, 1.25]
+
+    def fake(url, **params):
+        assert "1.250000,0.250000;1.000000,0.000000" in url
+        return httpx.Response(
+            200,
+            json={
+                "code": "Ok",
+                "routes": [{"duration": 279.8, "distance": 349.6}],
+                "waypoints": [{"distance": 1}, {"distance": 5}],
+            },
+            request=httpx.Request("GET", url),
+        )
+
+    walk = routes.street_route(x["point"], t["point"], "foot", get=fake)
+    assert (walk["metres"], walk["minutes"]) == (350, 5)
+    car = dict(walk, metres=408, minutes=2)
+    routes.cache_file(t, x).write_text(json.dumps(dict(foot=walk, car=car)))
+    assert data(t)[1][26:34] == ["Museum", 350, 5, 0, 408, 2, 6.41, "AUD"]
+    assert routes.estimate("Not a city", car) == ["", "", "", ""]
+    assert routes.estimate("Kyoto", dict(car, metres=1001))[0] == 600
+    assert routes.estimate("Bangkok", dict(car, metres=25000))[0] == ""
+    t["adults"] = 6
+    assert data(t)[1][32] == ""
+    assert "travelmode=transit" in data(t)[1][36]
+
+
+def test_audit_excludes_other_listing_and_incomplete_line(tmp_path):
+    from freefall.stays.audit import Audit, for_trip
+
+    t = sample()
+    Audit(t["offers"][0], [], tmp_path).log("sheet", row=2)
+    Audit(dict(url="other"), [], tmp_path).log("sheet", row=8)
+    with (tmp_path / "Audit" / "muse.jsonl").open("a") as f:
+        f.write('{"event":')
+    assert [e["row"] for e in for_trip(t, tmp_path)] == [2]

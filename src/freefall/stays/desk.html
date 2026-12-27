@@ -31,7 +31,7 @@ details[open]>summary{margin-bottom:16px}#status{padding:8px;background:#fff5da;
 <label>Listings per site<input type="number" name="limit" min="1" max="50" value="20" required></label>
 <label>Activity or landmark<input name="activity" placeholder="Optional landmark"></label>
 <label>Landmark coordinates<input name="coords" placeholder="Latitude, longitude"></label>
-<nav><button id="search">Search prices</button><label><input id="sample" type="checkbox"> Offline demo in AUD</label><label><input id="live" type="checkbox" checked> Live Google Sheet in Chromium</label></nav>
+<nav><button id="search">Search prices</button><label><input id="sample" type="checkbox"> Offline demo in AUD</label><label><input id="live" type="checkbox" checked> Live Google Sheet in Chromium</label><label><input id="routing" type="checkbox"> Send hotel and landmark coordinates to FOSSGIS for walking and car routes</label></nav>
 </form><small>Choose off-peak weekdays unless attending an event. Live searches open Chromium. Prices are advertised stay totals. Check taxes, conditions and current availability before booking.</small>
 </details></section>
 <div role="alert" id="message"></div>
@@ -45,14 +45,14 @@ details[open]>summary{margin-bottom:16px}#status{padding:8px;background:#fff5da;
 </div>
 <button id="stop" hidden>Pause after batch</button>
 <small id="notice"></small>
-<div class="wrap"><table><thead><tr><th>Pick</th><th>Property / room</th><th>Stay</th><th>Bathtub evidence</th><th>Photos seen / found</th><th>Distance</th><th>Review</th></tr></thead><tbody id="offers"></tbody></table></div>
+<div class="wrap"><table><thead><tr><th>Pick</th><th>Property / room</th><th>Stay</th><th>Bathtub evidence</th><th>Bathtub listed</th><th>Photos reviewed / collected</th><th>Tub photos</th><th>Distance</th><th>Review</th></tr></thead><tbody id="offers"></tbody></table></div>
 </section>
 <section id="export" hidden><h2>Google Sheets</h2>
 <nav><button id="copy">Copy table</button><a class="secondary button" target="_blank" rel="noopener" href="https://sheets.new">Open blank Sheet</a>
-<button class="secondary" id="sync">Sync in Chromium</button><span id="sheet"></span></nav>
-<small>Sign in to Google in Freefall’s Chromium window. Each trip uses a dedicated Sheet. Freefall updates columns A–Z after each photo batch. Keep the rows in order and put personal notes in a separate tab.</small>
+<button class="secondary" id="sync">Sync in Chromium</button><button id="audit" class="secondary">Save Muse audit</button><span id="sheet"></span></nav>
+<small>Sign in to Google in Freefall’s Chromium window. Each trip uses a dedicated Sheet. Freefall updates columns A–AR after each photo batch. Keep the rows in order and put personal notes in a separate tab.</small>
 </section>
-</main>
+<p>Walking and driving routes use OSRM by FOSSGIS. <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/fixthemap">Fix the map</a>. Taxi estimates are per car on a weekday in daytime. Check current rates, traffic and extras.</p></main>
 <script>
 const $=id=>document.getElementById(id), token=location.hash.slice(1);
 let id='', trip, timer, busy=false;
@@ -76,7 +76,7 @@ function render(d,reset){
  $('new').open=false;const t=trip, selected=reset?[]:picks(), money=n=>n.toLocaleString('en-AU',{style:'currency',currency:t.currency});
  $('title').textContent=(t.sample?'Offline demo / ':'')+t.city;
  $('dates').textContent=[t.start+' to '+t.end,t.nights+' nights',t.adults+' adults',t.currency,t.activity].filter(Boolean).join('  /  ');
- $('status').textContent=t.error||t.syncError||({search:'Searching advertised rates…',prices:'Review stay totals and choose a price range.',review:'Reviewing approved galleries…',paused:'Paused. Select unfinished listings to retry.',reviewed:'Review finished. Check partial results and room scope.'}[t.stage]);
+ $('status').textContent=t.error||t.syncError||t.routeError||({search:'Searching advertised rates…',prices:'Review stay totals and choose a price range.',review:'Reviewing approved galleries…',paused:'Paused. Select unfinished listings to retry.',reviewed:'Review finished. Check partial results and room scope.'}[t.stage]);
  $('sources').replaceChildren();for(const [site,msg] of Object.entries(t.sources))link(t.links[site],site+' — '+msg,$('sources'));
  $('prices').replaceChildren();tag('b',t.offers.length+' options',$('prices'));
  t.band.forEach((v,i)=>tag('strong',['Low ','Median ','High '][i]+money(v),$('prices')));
@@ -91,9 +91,13 @@ function render(d,reset){
  const title=cell('');link(t.sample?'':x.url,x.name,title);tag('small',x.room||x.site,title);tag('small',x.terms||'',title);
  const details=tag('details','',title);tag('summary','Search card',details);tag('small',x.detail,details);
  cell(x.total?money(x.total):'Unverified');
- const evidence=cell(x.verdict);if(x.amenity)tag('small','Room text — '+x.amenity,evidence);for(const p of x.matches){r.className='yes';tag('small',p.evidence,evidence);link(p.url,p.scope+' #'+p.number,evidence)}
- const photos=cell(x.seenCount+' / '+x.found);tag('small',x.scope||'',photos);if(x.note)tag('small',x.note,photos);
- cell(x.km!==''?x.km+' km to '+t.activity:x.distance||'—');cell(x.status)
+ const evidence=cell(x.verdict);const claims=cell(x.listed);if(x.amenity)tag('small',x.amenity,claims);for(const p of x.matches){r.className='yes';tag('small',p.evidence,evidence);link(p.url,p.scope+' #'+p.number,evidence)}
+ const photos=cell(x.found?x.seenCount+' / '+x.found:'—');cell(x.seenCount?x.matches.length:'—');tag('small',x.scope||'',photos);if(x.note)tag('small',x.note,photos);
+ const dist=cell(x.km!==''?x.km+' km direct to '+t.activity:x.distance||'—');const a=x.route;
+ if(a[1])tag('small',a[1]+' m walk / '+a[2]+' min / free',dist);
+ if(a[4])tag('small',a[5]+' min drive'+(a[6]?' / est. taxi '+a[7]+' '+a[6]:''),dist);
+ if(a[10])link(a[10],'Transit options',dist);
+ if(a[9])link(a[9],' Fare basis',dist);cell(x.status)
  });
  count();$('sync').disabled=busy;$('sheet').replaceChildren();
  if(t.sheetURL)link(t.sheetURL,'Open trip Sheet',$('sheet'));if(t.syncError)tag('p',t.syncError,$('sheet'))
@@ -107,10 +111,15 @@ async function update(action='get',data={},reset=false){
  }catch(e){$('message').textContent=e.message}
 }
 $('history').onchange=e=>{id=e.target.value;update('get',{},true)};
-$('form').onsubmit=e=>{e.preventDefault();let form=Object.fromEntries(new FormData(e.target));form.sample=$('sample').checked;form.live=$('live').checked;update('search',{form},true)};
+$('form').onsubmit=e=>{e.preventDefault();let form=Object.fromEntries(new FormData(e.target));form.sample=$('sample').checked;form.live=$('live').checked;form.routing=$('routing').checked;update('search',{form},true)};
 $('select').onclick=()=>{document.querySelectorAll('#offers input').forEach(e=>e.checked=!!inRange(trip.offers[e.value]));count()};
 $('approve').onclick=()=>update('approve',{ids:picks(),low:$('low').value,high:$('high').value},true);
 $('stop').onclick=()=>update('stop');$('sync').onclick=()=>update('sync');
+$('audit').onclick=async()=>{try{
+ const {entries}=await call('audit');
+ const file=new Blob([JSON.stringify(entries,null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='Freefall-Muse-'+trip.start+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+ }catch(e){$('message').textContent=e.message}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(trip.table);$('copy').textContent='Copied '+trip.offers.length+' listings';setTimeout(()=>$('copy').textContent='Copy table',4000)}catch(e){$('message').textContent=e.message}};
 update();
 </script></html>

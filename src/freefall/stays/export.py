@@ -1,6 +1,6 @@
 """Export a price snapshot and the evidence behind each decision."""
 
-from .records import directions, km, stats, amenity, reference_price
+from .records import listed, directions, km, stats, amenity, reference_price
 
 
 def clean(value):
@@ -39,6 +39,8 @@ def rows(t):
         "Room amenities",
         "Before discount",
         "Gallery note",
+        "Bathtub listed",
+        "Tub photos",
     ]
     output = [headers]
     for x in t["offers"]:
@@ -75,6 +77,8 @@ def rows(t):
                     amenity(x),
                     reference_price(x),
                     x.get("note", ""),
+                    listed(x),
+                    len(positives) if seen else "",
                 ]
             ]
         )

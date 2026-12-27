@@ -10,7 +10,8 @@ from pathlib import Path
 
 from .export import table
 from .sheets import url_for
-from .records import ROOT, amenity, approve, band, km, save, stats, trip
+from .routes import transport
+from .records import ROOT, amenity, listed, approve, band, km, save, stats, trip
 
 _lock = threading.Lock()
 _server = None
@@ -37,11 +38,13 @@ def view(key):
         verdict, seen, total, matches = stats(x)
         x.update(
             amenity=amenity(x),
+            listed=listed(x),
             verdict=verdict,
             seenCount=seen,
             found=total,
             matches=matches,
             km=km(x.get("point"), t["point"]),
+            route=transport(t, x),
         )
     if t["stage"] in ("review", "search") and _active != key:
         t["stage"] = "paused"
@@ -72,6 +75,10 @@ def action(d):
 
     cmd = d["action"]
     key = d.get("id", "")
+    if cmd == "audit":
+        from .audit import for_trip
+
+        return {"entries": for_trip(read(key))}
     if cmd == "get":
         history = []
         for path in sorted(ROOT.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True):

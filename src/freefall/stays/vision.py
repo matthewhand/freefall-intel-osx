@@ -39,22 +39,33 @@ def contact(images):
     return page
 
 
-async def ask(image, question):
+async def ask(image, question, audit, indices):
     image = image.copy()
     image.thumbnail((930, 738))
     data = io.BytesIO()
     image.save(data, "JPEG", quality=90)
     frame = Frame(data.getvalue(), *image.size, 0)
     model = get_provider(MODEL)
-    stream = model.stream([Message("user", question)], images=[frame], max_tokens=2900)
-    async with asyncio.timeout(185):
-        reply = "".join([piece async for piece in stream]).strip()
-    if not reply or model.timing.truncated:
-        raise ValueError("Incomplete vision answer")
-    return json.loads(reply.removeprefix("```json").removeprefix("```").removesuffix("```").strip())
+    call = audit.begin(question, MODEL, indices, *image.size, hashlib.sha256(data.getvalue()).hexdigest())
+    pieces = []
+    error = None
+    try:
+        stream = model.stream([Message("user", question)], images=[frame], max_tokens=2900)
+        async with asyncio.timeout(185):
+            async for piece in stream:
+                pieces.append(piece)
+        reply = "".join(pieces).strip()
+        if not reply or model.timing.truncated:
+            raise ValueError("Incomplete vision answer")
+        return json.loads(reply.removeprefix("```json").removeprefix("```").removesuffix("```").strip())
+    except BaseException as exc:
+        error = type(exc).__name__
+        raise
+    finally:
+        audit.finish(call, "".join(pieces), error, getattr(getattr(model, "timing", None), "truncated", False))
 
 
-async def inspect(images):
+async def inspect(images, audit):
     question = (
         f"Which photos (1 to {len(images)}) show a possible bathtub? Ignore pools, sinks and text. "
         'Be quick. Just JSON {"candidates":[]} with the tile numbers inside brackets.'
@@ -62,7 +73,7 @@ async def inspect(images):
     if len(images) == 1:
         ids = [1]
     else:
-        result = await ask(contact(images), question)
+        result = await ask(contact(images), question, audit, range(len(images)))
         ids = result["candidates"]
     if not isinstance(ids, list) or any(type(i) is not int or not 1 <= i <= len(images) for i in ids):
         raise ValueError("Invalid photo numbers")
@@ -76,6 +87,8 @@ async def inspect(images):
                     "Require visible tub basin and rim or side wall. Sinks, shower trays, swimming pools and outdoor "
                     'hot tubs do not count. Return JSON only {"tub":"yes|no|unclear","evidence":"short visible detail"}.'
                 ),
+                audit,
+                [i - 1],
             )
             evidence = str(answer["evidence"])[:180]
             verdict = {"yes": "Tub visible", "no": "Not visible", "unclear": "Unclear"}[answer["tub"]]
@@ -85,18 +98,23 @@ async def inspect(images):
     return labels
 
 
-def review(batch):
+def review(batch, item=None):
+    from .audit import Audit
+
+    audit = Audit(item or {}, [p for p, _ in batch])
     for attempt in range(2):
         try:
-            labels = asyncio.run(inspect([im for _, im in batch]))
+            labels = asyncio.run(inspect([im for _, im in batch], audit))
             break
         except Exception as exc:
             if attempt:
+                audit.log("failed", requests=audit.requests, reason=type(exc).__name__)
                 raise RuntimeError("Muse Glimmer could not classify this batch. Retry from the saved log.") from exc
     from .records import now
 
     for (record, _), (label, reason) in zip(batch, labels):
-        record.update(result=label, evidence=reason, model=MODEL, checked=now())
+        record.update(result=label, evidence=reason, model=MODEL, checked=now(), audit=audit.id)
+    audit.results()
 
 
 def download(url):
@@ -115,7 +133,11 @@ def download(url):
     return photo(data)
 
 
-def scan(item, checkpoint=lambda: None, fetch=download, classify=review):
+def scan(item, checkpoint=lambda: None, fetch=download, classify=None):
+    if classify is None:
+        from functools import partial
+
+        classify = partial(review, item=item)
     seen = {
         p["digest"]
         for p in item["photos"]

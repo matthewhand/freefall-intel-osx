@@ -23,7 +23,19 @@ def save(t, root=ROOT):
     os.replace(f.name, root / (t["id"] + ".json"))
 
 
-def trip(city, start, end, adults=2, currency="AUD", limit=20, activity="", coords="", sample=False, live=False):
+def trip(
+    city,
+    start,
+    end,
+    adults=2,
+    currency="AUD",
+    limit=20,
+    activity="",
+    coords="",
+    sample=False,
+    live=False,
+    routing=False,
+):
     nights = (date.fromisoformat(end) - date.fromisoformat(start)).days
     if not sample and date.fromisoformat(start) < date.today():
         raise ValueError("Choose a future check-in date.")
@@ -50,6 +62,7 @@ def trip(city, start, end, adults=2, currency="AUD", limit=20, activity="", coor
         stage="search",
         approvals=[],
         live=bool(live and not sample),
+        routing=bool(routing and point and not sample),
     )
 
 
@@ -162,6 +175,17 @@ def amenity(x):
         if name in lines:
             return name.capitalize()
     return ""
+
+
+def listed(x):
+    if not x.get("amenities"):
+        return "Not checked"
+    wording = amenity(x)
+    if wording in {"Bath", "Bathtub", "Spa bath"}:
+        return "Yes"
+    if wording == "Bath or shower":
+        return "Ambiguous"
+    return "Not listed in room amenities"
 
 
 def reference_price(x):

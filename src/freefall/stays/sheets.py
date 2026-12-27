@@ -4,8 +4,9 @@ import json
 import os
 import re
 import tempfile
-from .records import ROOT, now
+from .records import ROOT, now, listed, stats
 from .export import clean, rows
+from .routes import HEADERS, transport
 
 ORIGIN = "https://docs.google.com"
 BASE = ORIGIN + "/spreadsheets/"
@@ -17,19 +18,19 @@ def data(t):
     headers = [
         "Property",
         "Stay " + t["currency"],
-        "Bathtub",
-        "Seen",
-        "Found",
+        "Bathtub photo verdict",
+        "Photos reviewed",
+        "Photos collected",
         "Status",
         "Room type",
         "Evidence",
         "Photo",
         "Listing",
-        "Gallery",
-        "Room text",
+        "Bathtub listed",
+        "Room amenity wording",
         "km to " + (t["activity"] or "activity"),
         "Conditions",
-        "Before discount",
+        "Tub photos",
         "Rating",
         "Area",
         "Source",
@@ -40,13 +41,14 @@ def data(t):
         "Directions",
         "Availability",
         "Updated UTC",
-        "Coverage",
+        "Gallery coverage",
+        *HEADERS,
     ]
     result = [list(map(clean, headers))]
     for row, x in zip(source[1:], t["offers"]):
         status = x["status"]
         if status == "Queued" and x["photos"]:
-            status = "In progress"
+            status = "Gallery ready" if not row[4] else "In progress"
         if status == "Awaiting approval":
             status = "Outside selection"
         result.append(
@@ -54,23 +56,24 @@ def data(t):
                 row[0],
                 row[2],
                 row[3],
-                row[4],
-                row[5],
+                row[4] if x["photos"] else "",
+                row[5] if x["photos"] else "",
                 status,
                 row[1],
                 row[8],
                 row[9],
                 row[10],
-                row[7],
+                listed(x),
                 row[24],
                 row[6],
                 row[15],
-                row[25],
+                len(stats(x)[3]) if row[4] else "",
                 row[13],
                 row[12],
                 *row[16:23],
                 x.get("reviewed_at", ""),
                 row[26] or (x.get("scope", "") if x["photos"] else ""),
+                *map(clean, transport(t, x)),
             ]
         )
     return result
@@ -179,8 +182,32 @@ class Mirror:
             if self.value(cell) != str(expected):
                 raise ValueError("Google Sheets read-back failed at " + cell)
         if not self.previous:
+            if self.value("AR1") != HEADERS[-1]:
+                raise ValueError("Routes header verification failed")
             for i, row in enumerate(current[1:], start=2):
                 if row[8] and self.value("I" + str(i)) != row[8]:
                     raise ValueError("Photo URL verification failed")
+        for i in range(max(1, start), end + 1):
+            row = current[i]
+            if row[14] or (self.previous and start == end):
+                for col, idx in [("C", 2), ("K", 10), ("O", 14)]:
+                    if self.value(col + str(i + 1)) != str(row[idx]):
+                        raise ValueError("Verdict verification failed at " + col + str(i + 1))
+                if row[27] and self.value("AB" + str(i + 1)).replace(",", "") != str(row[27]):
+                    raise ValueError("Walk verification failed")
+                from .audit import Audit
+
+                x = t["offers"][i - 1]
+                Audit(x, []).log(
+                    "sheet",
+                    url=self.url,
+                    row=i + 1,
+                    verdict=row[2],
+                    listed=row[10],
+                    tub_photos=row[14],
+                    reviewed=row[3],
+                    found=row[4],
+                    batches=sorted(set(p["audit"] for p in x["photos"] if p.get("audit"))),
+                )
         self.previous = current
         self.select("A1")

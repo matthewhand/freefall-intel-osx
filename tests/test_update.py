@@ -122,6 +122,13 @@ def test_release_response_must_be_a_list(gh, key, monkeypatch):
         update.check("0.2.0", "macos-arm64", feed(gh, keys))
 
 
+def test_intel_source_update(monkeypatch):
+    monkeypatch.setattr(update, "platform_id", lambda: "darwin-x86_64")
+    out = update.check("0.3.1")
+    assert out["status"] == "no_build"
+    assert "Intel" in out["message"]
+
+
 def test_no_build_for_platform(gh, feed_dir, key):
     priv, keys = key
     release(feed_dir, "0.3.0", priv)

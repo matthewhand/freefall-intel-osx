@@ -1,3 +1,52 @@
+## Intel Mac source build (unofficial fork)
+
+This fork targets Intel Macs on macOS 14+ with Swift 6 Command Line Tools.
+The upstream DMG and one-line installer below still require Apple silicon.
+Use these commands on Intel with Homebrew and the Command Line Tools installed.
+
+```sh
+git clone https://github.com/matthewhand/freefall.git
+cd freefall
+brew install uv openssl@3 rust   # skip rust if rustup already provides cargo and rustc
+uv venv --python 3.12
+make app-adhoc
+make demo
+open app/build/Freefall.app
+```
+
+The first build compiles the pinned cryptography package with Rust and OpenSSL 3.
+For a custom OpenSSL installation, export `OPENSSL_DIR` pointing at its prefix.
+Keep the checkout and its `.venv` in place. The app reads the Python path from
+`~/Library/Application Support/Freefall/brain.json`. Choose Demo to start without a key.
+To update this build, quit Freefall, run `git pull --ff-only` and repeat
+`make app-adhoc`. macOS may ask for permissions again after a rebuild.
+
+### LiteLLM over SSH
+
+The LiteLLM option in Configure manually connects to the SSH server’s
+`127.0.0.1:8000/v1` using a temporary private Unix socket for each request.
+Set up key-based SSH and verify the host first. Put the SSH alias or
+`user@host` on one line in `~/.config/freefall/litellm-ssh`. The proxy must
+accept requests from loopback without an API key. Choose a vision model
+served by your proxy, for example `muse-glimmer`. Check its fallback routes
+before sharing screenshots. LiteLLM can forward requests to cloud services.
+
+For on-device audio, run `.venv/bin/python -m freefall.cli speech-model install parakeet:v3`
+and select Parakeet v3 under Voice. To use the same settings from the CLI,
+set these top-level fields in `~/.config/freefall/config.toml`.
+
+```toml
+provider = "litellm:muse-glimmer"
+decider = "local"
+stt = "parakeet:v3"
+max_tokens = 1200
+```
+
+Transcripts, app text and screen images go to the selected model.
+The SSH destination stays in your user configuration outside the checkout.
+
+---
+
 <h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/freefall-logo-dark.png">
@@ -41,7 +90,7 @@ Freefall is a voice and screen agent for Mac, Windows and Linux (Windows and Lin
 
 > **Security, official downloads:** the only official downloads are the release assets at [https://github.com/walidboulanouar/freefall/releases](https://github.com/walidboulanouar/freefall/releases), the one-line installer from [https://walidboulanouar.github.io/freefall](https://walidboulanouar.github.io/freefall/) (the `install.sh` command below) or [freefall.run](https://freefall.run), and the other install commands in this README. Other repos or sites that use the Freefall name are not maintained by us. Every release file is built in CI and comes with `SHA256SUMS` and an SBOM: check each download against the release's `SHA256SUMS` before you install it ([how](#check-a-download)). Copies of this README elsewhere may point to other files: report a look-alike repo or site in [an issue](https://github.com/walidboulanouar/freefall/issues).
 
-Version 0.3.0 (17 Dec 2026) ships for Mac, Windows and Linux. Mac: macOS 14 or later on Apple silicon; Intel Macs are not supported ([see below](#intel-mac)). Windows and Linux are in preview: a Windows MSI (not signed yet) and a Linux AppImage are on the [releases page](https://github.com/walidboulanouar/freefall/releases/latest).
+Version 0.3.0 (17 Dec 2026) ships for Mac, Windows and Linux. Mac: macOS 14 or later on Apple silicon; Intel Macs need the source build at the top of this fork. Windows and Linux are in preview: a Windows MSI (not signed yet) and a Linux AppImage are on the [releases page](https://github.com/walidboulanouar/freefall/releases/latest).
 
 <p>
   <a href="https://github.com/walidboulanouar/freefall/releases/latest/download/Freefall-macOS.dmg"><img src="https://img.shields.io/badge/Download-Freefall%20for%20macOS-black?style=for-the-badge&logo=apple" alt="Download Freefall for macOS (DMG)"></a>
@@ -620,7 +669,7 @@ Replace the example URL with your gateway URL; for a gateway on another host, us
 
 **Windows or Linux?** Yes, in preview. Next to the Mac app, v0.3.1 ships a Windows installer (an MSI, not signed yet) and a Linux AppImage (X11 and Wayland), on the [releases page](https://github.com/walidboulanouar/freefall/releases/latest). On both, nothing is captured or sent before you agree to the services named. Both still need more testing on real machines, so expect rough edges and please report what you find.
 
-<a id="intel-mac"></a>**Intel Mac?** Not supported, and not tested; Freefall says so plainly instead of failing. `Freefall-macOS.dmg` is built for Apple silicon only. A source install (`make app`) stops at the `cryptography` package: since version 49 it ships no ready-made wheel for Intel Macs, so pip builds it, which needs a Rust toolchain and OpenSSL 3 (macOS only has LibreSSL). Freefall does not pin an older `cryptography` because those versions have known security advisories. To try anyway, at your own risk: install Rust with [rustup](https://rustup.rs) and OpenSSL 3 (for example Homebrew's `openssl@3` formula), then run `export OPENSSL_DIR="$(brew --prefix openssl@3)"` and `make app` (the [cryptography install docs](https://cryptography.io/en/latest/installation/#building-cryptography-on-macos) have the details). Other parts may still not work on an Intel Mac.
+<a id="intel-mac"></a>**Intel Mac?** Use the source instructions at the top of this fork. The upstream release is Apple silicon only.
 
 ## Roadmap
 

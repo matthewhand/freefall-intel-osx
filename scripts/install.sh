@@ -74,6 +74,17 @@ TARGET="$ROOT"
 if "$VENV/bin/python" -c 'import sys; sys.exit(0 if (3, 12) <= sys.version_info[:2] < (3, 14) else 1)' 2>/dev/null; then
   TARGET="$ROOT[local-stt]"
 fi
+# cryptography 49+ has no Intel macOS wheel. Build the pinned version
+# against Homebrew OpenSSL instead of the system LibreSSL.
+if [ "$(uname -m)" = x86_64 ] && ! "$VENV/bin/python" -c 'import cryptography' 2>/dev/null; then
+  command -v cargo >/dev/null && command -v rustc >/dev/null || fail "Intel builds need Rust. Install Rust with rustup or brew install rust."
+  if [ -z "${OPENSSL_DIR:-}" ] && command -v brew >/dev/null; then
+    OPENSSL_DIR="$(brew --prefix openssl@3 2>/dev/null || true)"
+  fi
+  [ -f "${OPENSSL_DIR:-}/include/openssl/ssl.h" ] || fail "Install brew openssl@3 or set OPENSSL_DIR to an OpenSSL 3 prefix."
+  export OPENSSL_DIR
+  export OPENSSL_STATIC="${OPENSSL_STATIC:-1}"
+fi
 if [ -n "$UV" ]; then
   "$UV" pip install --quiet --python "$VENV/bin/python" -e "$TARGET"
 else

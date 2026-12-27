@@ -420,6 +420,12 @@ def check(
     current = parse_version(current_version)
     platform = platform or platform_id()
     base = {"current": current_version, "platform": platform, "releases_url": feed.releases_page}
+    if platform == "darwin-x86_64":
+        return {
+            **base,
+            "status": "no_build",
+            "message": "Intel Macs use source builds. Update your fork and rebuild with make app-adhoc.",
+        }
     keys = load_keys(feed.keys_file)
     if not keys:
         # Nothing could be verified, so nothing is asked.

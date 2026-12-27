@@ -90,6 +90,9 @@ class OpenAICompatibleProvider:
             p["reasoning_effort"] = self.reasoning_effort
         return p
 
+    def events(self, **kwargs):
+        return sse_json(**kwargs)
+
     async def stream(
         self,
         messages: list[Message],
@@ -101,8 +104,8 @@ class OpenAICompatibleProvider:
         if not self.base_url:
             raise ProviderError(f"no base URL for {self.vendor}")
         self.timing = StreamTiming()
-        async for ev in sse_json(
-            f"{self.base_url}/chat/completions",
+        async for ev in self.events(
+            url=f"{self.base_url}/chat/completions",
             headers=self.headers(),
             payload=self.payload(messages, images, max_tokens),
             timing=self.timing,

@@ -126,11 +126,11 @@ public enum UpdateCheck {
     public static let module = ["-m", "freefall.cli", "update"]
 
     public static func checkArguments(current: String) -> [String] {
-        module + ["check", "--json", "--current", current, "--platform", "macos-arm64"]
+        module + ["check", "--json", "--current", current]
     }
 
     public static func downloadArguments(current: String, to dir: String) -> [String] {
-        module + ["download", "--json", "--progress", "--current", current, "--platform", "macos-arm64", "--to", dir]
+        module + ["download", "--json", "--progress", "--current", current, "--to", dir]
     }
 
     // MARK: - When to check and when to install

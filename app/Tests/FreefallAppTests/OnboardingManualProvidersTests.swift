@@ -26,3 +26,11 @@ import Testing
         #expect(known.contains(choice.value), "\(choice.value) is not in BrainLaunch.providers")
     }
 }
+
+@Test func liteLLMDisclosesRemoteProcessing() {
+    let spec = BrainLaunch.spec(provider: "LiteLLM", model: "muse-glimmer")
+    #expect(spec == "litellm:muse-glimmer")
+    let recipients = Disclosure.recipients(provider: "LiteLLM", liveProvider: nil, openAIKey: false,
+                                            voiceLocal: true, brainSpecs: [spec])
+    #expect(recipients == ["your LiteLLM server over SSH"])
+}

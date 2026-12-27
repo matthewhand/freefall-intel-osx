@@ -143,3 +143,21 @@ def test_private_launch():
     with httpx.Client(trust_env=False) as c:
         assert c.post(url, json={"action": "get"}).status_code == 403
         assert c.get(url, headers={"Host": "different"}).status_code == 404
+
+
+def test_retry_confirms_failed_candidate_alone():
+    x = sample()["offers"][0]
+    x["photos"] = [
+        {"url": "1", "result": "Unclear", "evidence": "Individual verification failed"},
+        {"url": "2"},
+    ]
+    batches = []
+
+    def classify(batch):
+        batches.append([p["url"] for p, im in batch])
+        for p, im in batch:
+            p.update(result="Not visible", evidence="")
+
+    vision.scan(x, fetch=lambda u: Image.new("RGB", (150, 150), (0, int(u), 0)), classify=classify)
+    assert batches == [["1"], ["2"]]
+    assert x["status"] == "Reviewed"

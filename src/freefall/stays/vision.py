@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageOps
 from ..providers import Frame, Message, get_provider
 
 MODEL = "litellm:muse-glimmer"
-BATCH = 12
+BATCH = 9
 
 
 def photo(data):
@@ -27,7 +27,7 @@ def digest(im):
 
 
 def contact(images):
-    columns = 4 if len(images) > 9 else min(len(images), 3)
+    columns = min(len(images), 3)
     page = Image.new("RGB", (384 * columns, ((len(images) + columns - 1) // columns) * 300), "#1e293b")
     draw = ImageDraw.Draw(page)
     for i, im in enumerate(images):
@@ -35,16 +35,17 @@ def contact(images):
         view = ImageOps.contain(im, (378, 267))
         page.paste(view, (x + (384 - view.width) // 2, y + 29))
         draw.text((x + 10, y + 1), str(i + 1), fill="white", font_size=23)
-    page.thumbnail((1080, 800))
+    page.thumbnail((930, 738))
     return page
 
 
 async def ask(image, question):
+    image = image.copy()
+    image.thumbnail((930, 738))
     data = io.BytesIO()
     image.save(data, "JPEG", quality=90)
     frame = Frame(data.getvalue(), *image.size, 0)
     model = get_provider(MODEL)
-    model.reasoning_effort = "minimal"
     stream = model.stream([Message("user", question)], images=[frame], max_tokens=2900)
     async with asyncio.timeout(185):
         reply = "".join([piece async for piece in stream]).strip()
@@ -55,11 +56,14 @@ async def ask(image, question):
 
 async def inspect(images):
     question = (
-        f"Which of photos 1–{len(images)} show a bath tub? Ignore text and pools. "
-        'Quick JSON {"candidates":[]} with the tile numbers inside brackets.'
+        f"Which photos (1 to {len(images)}) show a possible bathtub? Ignore pools, sinks and text. "
+        'Be quick. Just JSON {"candidates":[]} with the tile numbers inside brackets.'
     )
-    result = await ask(contact(images), question)
-    ids = result["candidates"]
+    if len(images) == 1:
+        ids = [1]
+    else:
+        result = await ask(contact(images), question)
+        ids = result["candidates"]
     if not isinstance(ids, list) or any(type(i) is not int or not 1 <= i <= len(images) for i in ids):
         raise ValueError("Invalid photo numbers")
     labels = [("Not visible", "") for _ in images]
@@ -112,11 +116,14 @@ def download(url):
 
 
 def scan(item, checkpoint=lambda: None, fetch=download, classify=review):
-    seen = set()
+    seen = {
+        p["digest"]
+        for p in item["photos"]
+        if p.get("digest") and p.get("result") and p.get("evidence") != "Individual verification failed"
+    }
     batch = []
     for record in item["photos"]:
         if record.get("result") and record.get("evidence") != "Individual verification failed":
-            seen.add(record.get("digest"))
             continue
         try:
             im = fetch(record["url"])
@@ -127,9 +134,13 @@ def scan(item, checkpoint=lambda: None, fetch=download, classify=review):
             record.pop("error", None)
             seen.add(key)
             record["digest"] = key
-            batch.append((record, im))
+            if record.get("evidence") != "Individual verification failed":
+                batch.append((record, im))
         except Exception as exc:
             record["error"] = type(exc).__name__
+        if record.get("evidence") == "Individual verification failed":
+            classify([(record, im)])
+            checkpoint()
         if len(batch) == BATCH:
             classify(batch)
             checkpoint()

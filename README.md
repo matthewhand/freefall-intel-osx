@@ -1,12 +1,19 @@
-## Intel Mac source build (unofficial fork)
+# Freefall for Intel Macs
 
-This fork targets Intel Macs on macOS 14+ with Swift 6 Command Line Tools.
+This unofficial fork of [Freefall](https://github.com/walidboulanouar/freefall) adds support for building and running the app on Intel Macs (x86_64) with macOS 14 or later.
+
+- **Python dependencies** — The installer checks for Rust and finds Homebrew’s OpenSSL 3 so it can compile the pinned `cryptography` version, which has no Intel Mac wheel.
+- **Swift compatibility** — Swift 6.0 uses the app’s existing fallback for translated app names because the macOS 15.2 SDK lacks the newer lookup method.
+- **Updates** — Freefall detects the Mac’s architecture and shows Intel rebuild instructions instead of offering an Apple silicon download.
+
+## Build on Intel
+
 The upstream DMG and one-line installer below still require Apple silicon.
-Use these commands on Intel with Homebrew and the Command Line Tools installed.
+Install Homebrew and Swift 6 Command Line Tools first.
 
 ```sh
-git clone https://github.com/matthewhand/freefall.git
-cd freefall
+git clone https://github.com/matthewhand/freefall-intel-osx.git
+cd freefall-intel-osx
 brew install uv openssl@3 rust   # skip rust if rustup already provides cargo and rustc
 uv venv --python 3.12
 make app-adhoc

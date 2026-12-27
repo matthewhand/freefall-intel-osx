@@ -20,6 +20,7 @@ enum ApplicationNames {
         if keys.contains(where: { equal(bundle.infoDictionary?[$0] as? String) }) { return .identity }
         for key in keys {
             for tag in bundle.localizations {
+                #if compiler(>=6.1)
                 let value: String?
                 if #available(macOS 15.4, *), tag != "Base" {
                     value = bundle.localizedString(forKey: key, value: nil, table: "InfoPlist",
@@ -28,6 +29,11 @@ enum ApplicationNames {
                     value = bundle.url(forResource: tag, withExtension: "lproj")
                         .flatMap { Bundle(url: $0) }?.localizedString(forKey: key, value: nil, table: "InfoPlist")
                 }
+                #else
+                // The macOS 15.2 SDK lacks the localizations overload.
+                let value = bundle.url(forResource: tag, withExtension: "lproj")
+                    .flatMap { Bundle(url: $0) }?.localizedString(forKey: key, value: nil, table: "InfoPlist")
+                #endif
                 if value != key, equal(value) { return .localized }
             }
         }

@@ -160,6 +160,7 @@ def scan(item, checkpoint=lambda: None, fetch=download, classify=None):
                 batch.append((record, im))
         except Exception as exc:
             record["error"] = type(exc).__name__
+            continue
         if record.get("evidence") == "Individual verification failed":
             classify([(record, im)])
             checkpoint()

@@ -293,3 +293,23 @@ def test_audit_excludes_other_listing_and_incomplete_line(tmp_path):
     with (tmp_path / "Audit" / "muse.jsonl").open("a") as f:
         f.write('{"event":')
     assert [e["row"] for e in for_trip(t, tmp_path)] == [2]
+
+
+def test_retry_fetch_failure_cannot_reuse_previous_photo():
+    x = {
+        "photos": [
+            {"url": "one"},
+            {"url": "missing", "result": "Unclear", "evidence": "Individual verification failed"},
+        ]
+    }
+
+    def fetch(url):
+        if url == "missing":
+            raise TimeoutError
+        return Image.new("RGB", (150, 150))
+
+    seen = []
+    vision.scan(x, fetch=fetch, classify=lambda batch: seen.extend(p["url"] for p, im in batch))
+    assert seen == ["one"]
+    assert x["status"] == "Partial"
+    assert x["photos"][1]["error"] == "TimeoutError"

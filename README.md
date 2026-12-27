@@ -48,11 +48,21 @@ set these top-level fields in `~/.config/freefall/config.toml`.
 provider = "litellm:muse-glimmer"
 decider = "local"
 stt = "parakeet:v3"
-max_tokens = 1200
+max_tokens = 4096
 ```
 
 Transcripts, app text and screen images go to the selected model.
 The SSH destination stays in your user configuration outside the checkout.
+
+### Simple Calculator requests
+
+In macOS Background mode, try “Open Calculator and add 5 plus 7.”
+For a single operation with two nonnegative integers of up to eight digits,
+`muse-glimmer` can plan the keys from the request alone. Freefall checks the
+complete reply against the operands and operator before sending any keys.
+A malformed plan gets one retry before execution. Calculator performs the
+arithmetic. The completion message confirms input, not the displayed value.
+Other tasks still use the regular screen-based planner.
 
 ---
 

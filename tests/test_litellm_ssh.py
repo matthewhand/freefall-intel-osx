@@ -55,3 +55,12 @@ def test_failed_ssh_never_uses_http_fallback(monkeypatch):
 
     with pytest.raises(ProviderError, match="SSH failed"):
         asyncio.run(run())
+
+
+def test_glimmer_planner_turn_keeps_instructions_and_task():
+    messages = [Message("system", "Planner instructions"), Message("user", "User task")]
+    payload = get_provider("litellm:muse-glimmer").payload(messages, [], 600)
+    assert payload["reasoning_effort"] == "low"
+    assert payload["messages"] == [{"role": "user", "content": "Planner instructions\nTask: User task"}]
+    other = get_provider("litellm:other").payload(messages, [], 600)
+    assert [m["role"] for m in other["messages"]] == ["system", "user"]

@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 
 from ._http import LOCAL_TIMEOUT, sse_json
-from .base import ProviderError
+from .base import Message, ProviderError
 from .openai_compatible import OpenAICompatibleProvider
 
 
@@ -25,6 +25,13 @@ def destination() -> str:
 
 
 class LiteLLMProvider(OpenAICompatibleProvider):
+    def payload(self, messages, images, max_tokens):
+        # Glimmer's native parser can interpret Freefall's command grammar as
+        # tool calls in the system role. Keep the whole planner turn together.
+        if self.model == "muse-glimmer" and [m.role for m in messages] == ["system", "user"]:
+            messages = [Message("user", messages[0].content + "\nTask: " + messages[1].content)]
+        return super().payload(messages, images, max_tokens)
+
     async def events(self, **kwargs):
         # A Unix socket avoids opening a TCP listener and cannot accidentally
         # deliver a screenshot to a different service occupying a local port.
@@ -58,4 +65,5 @@ class LiteLLMProvider(OpenAICompatibleProvider):
 
 
 def create(model: str, config) -> LiteLLMProvider:
-    return LiteLLMProvider(model, None, "http://127.0.0.1:8000/v1", vendor="litellm", reasoning_effort="none")
+    effort = "low" if model == "muse-glimmer" else "none"
+    return LiteLLMProvider(model, None, "http://127.0.0.1:8000/v1", vendor="litellm", reasoning_effort=effort)

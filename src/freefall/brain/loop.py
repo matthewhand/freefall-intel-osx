@@ -3397,7 +3397,20 @@ class Brain:
         replan = self.cfg.replan_check if self.cfg.replan_check is not None else not self.cfg.dry_run
         if replan and not self.cfg.guide:
             replan_task = asyncio.create_task(self._replan_watch(request_t))
-        stream = self.provider.stream(messages, images=images, max_tokens=self.cfg.max_tokens)
+        stream = None
+        if (
+            turn == 1 and self.provider.name == "litellm:muse-glimmer"
+            and self.cfg.app_client and self.cfg.background and not self.cfg.guide
+            and resolve_platform(self.cfg.platform) == "macos"
+            and not self.confirmed and not self.gate.held and not parts["app_notes"]
+        ):
+            from .calculator import calculator_stream
+
+            stream = calculator_stream(self.provider, self.task, self.cfg.max_tokens)
+            if stream is not None:
+                images = []  # Keep model usage reporting accurate for the text-only plan.
+        if stream is None:
+            stream = self.provider.stream(messages, images=images, max_tokens=self.cfg.max_tokens)
         stop_task = asyncio.create_task(self._stop_watch())
         line_start: float | None = None
         stopped = False

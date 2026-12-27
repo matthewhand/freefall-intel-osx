@@ -90,6 +90,12 @@ if [ -n "$UV" ]; then
 else
   "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check -e "$TARGET"
 fi
+# Synced macOS folders can flag editable .pth files as hidden. Python
+# skips them at startup, so link the source package inside this venv too.
+SITE=$("$VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+if [ ! -e "$SITE/freefall" ] && [ ! -L "$SITE/freefall" ]; then
+  ln -s "$ROOT/src/freefall" "$SITE/freefall"
+fi
 "$VENV/bin/python" -m freefall.cli --version >/dev/null || fail "the brain did not import; see the pip output above"
 echo "    brain installed (pinned dependencies)"
 

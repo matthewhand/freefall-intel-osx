@@ -313,3 +313,24 @@ def test_retry_fetch_failure_cannot_reuse_previous_photo():
     assert seen == ["one"]
     assert x["status"] == "Partial"
     assert x["photos"][1]["error"] == "TimeoutError"
+
+
+def test_incomplete_grid_falls_back_to_individual_images(monkeypatch, tmp_path):
+    from freefall.stays import audit
+
+    original = audit.Audit
+    monkeypatch.setattr(audit, "Audit", lambda x, records: original(x, records, root=tmp_path))
+    calls = []
+
+    async def inspect(images, audit):
+        calls.append(len(images))
+        if len(images) > 1:
+            raise ValueError("Incomplete vision answer")
+        return [("Not visible", "No bath")]
+
+    monkeypatch.setattr(vision, "inspect", inspect)
+    batch = [({"number": i}, Image.new("RGB", (150, 150))) for i in [1, 2]]
+    vision.review(batch)
+    assert calls == [2, 1, 1]
+    assert batch[0][0]["audit"] != batch[1][0]["audit"]
+    assert all(p["result"] == "Not visible" for p, _ in batch)

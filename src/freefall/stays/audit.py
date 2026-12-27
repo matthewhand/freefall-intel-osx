@@ -31,7 +31,7 @@ class Audit:
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600), "a") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
-    def begin(self, prompt, model, indices, width, height, sha):
+    def begin(self, prompt, model, indices, width, height, sha, effort=None):
         request = uuid.uuid4().hex
         self.requests.append(request)
         self.log(
@@ -39,6 +39,7 @@ class Audit:
             request=request,
             prompt=prompt,
             model=model,
+            effort=effort,
             width=width,
             height=height,
             image_sha256=sha,

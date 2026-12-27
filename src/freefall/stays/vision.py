@@ -46,7 +46,16 @@ async def ask(image, question, audit, indices):
     image.save(data, "JPEG", quality=90)
     frame = Frame(data.getvalue(), *image.size, 0)
     model = get_provider(MODEL)
-    call = audit.begin(question, MODEL, indices, *image.size, hashlib.sha256(data.getvalue()).hexdigest())
+    if len(indices) > 1:
+        model.reasoning_effort = "minimal"
+    call = audit.begin(
+        question,
+        MODEL,
+        indices,
+        *image.size,
+        hashlib.sha256(data.getvalue()).hexdigest(),
+        effort=getattr(model, "reasoning_effort", None),
+    )
     pieces = []
     error = None
     try:
@@ -107,6 +116,11 @@ def review(batch, item=None):
             labels = asyncio.run(inspect([im for _, im in batch], audit))
             break
         except Exception as exc:
+            if isinstance(exc, ValueError) and len(batch) > 1:
+                audit.log("failed", requests=audit.requests, reason=type(exc).__name__, retry="single")
+                for pair in batch:
+                    review([pair], item)
+                return
             if attempt:
                 audit.log("failed", requests=audit.requests, reason=type(exc).__name__)
                 raise RuntimeError("Muse Glimmer could not classify this batch. Retry from the saved log.") from exc

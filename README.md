@@ -1,5 +1,7 @@
 # Freefall for Intel Macs
 
+**Tested on a [MacBook Air (Retina, 13-inch, 2018)](https://support.apple.com/en-us/102869) (`MacBookAir8,1`).** We built and ran the native `x86_64` app on macOS Sonoma 14.8.9 with a 1.6 GHz Intel Core i5-8210Y and 8 GB of RAM. We tested local speech recognition, Calculator control and browser automation with vision and planning hosted on the LAN.
+
 This unofficial fork of [Freefall](https://github.com/walidboulanouar/freefall) adds support for building and running the app on Intel Macs (x86_64) with macOS 14 or later.
 
 **AI setup** — This fork assumes a network-hosted model for screen analysis and planning, such as a LiteLLM server on your LAN. Running those models directly on an Intel Mac is untested, and we have no plans to test it. We tested on-device speech recognition separately with Parakeet v3.

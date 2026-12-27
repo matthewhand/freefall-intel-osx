@@ -30,6 +30,26 @@ Keep the checkout and its `.venv` in place. The app reads the Python path from
 To update this build, quit Freefall, run `git pull --ff-only` and repeat
 `make app-adhoc`. macOS may ask for permissions again after a rebuild.
 
+## Accommodation research
+
+Use the source install above. Add the optional browser dependency to Freefall's own Python environment, download Chromium, and sign into Google Sheets once in the dedicated Freefall window. The offline demo skips Google and the LAN.
+
+```sh
+uv pip install 'playwright==1.56.0'
+.venv/bin/python -m playwright install chromium --no-shell
+.venv/bin/python -m freefall.stays.live
+.venv/bin/freefall stays
+```
+
+After restarting the app, **Open accommodation research** in Background mode with full-screen capture also opens the dashboard. Drive mode is unnecessary. The dashboard opens in your default browser. One Freefall Chromium profile handles travel sites and Google Sheets. Keep it dedicated to research. Close other Freefall sessions using that profile before starting.
+
+1. Enter a city, dates, adults, and currency for one room. For flexible trips, prefer local off-peak weekdays unless travelling for a specific event. Enter a landmark and its latitude and longitude for straight-line distance estimates where hotel map pins are available.
+2. **Search prices** reads public Booking.com and Airbnb cards. The dashboard shows search links, advertised stay totals and the low, median and high prices. A listing may require a member login. Check conditions, taxes, dates and location before relying on a quote. The Booking.com adapter adds separately displayed charges in the same currency when it recognises them. Sites may return surrounding towns, duplicates across sites, or incomplete quotes.
+3. Review the totals and select a price range and listings. **Approve** starts photo review for those offers. An unknown price cannot pass this step. Chromium opens the matching room gallery when available and checks the property overview. Coverage can be partial. A photo from a different room cannot confirm the offered room has a tub.
+4. Freefall sends numbered photo grids to the configured LAN `litellm:muse-glimmer` model over SSH, then rechecks candidates individually. No Google session data is sent to the model. **Seen** counts classified photos, **Found** counts collected photos. A negative result is inconclusive. Follow photo links to verify positives and ask the property to confirm room allocation before booking. Nothing is booked.
+5. With **Live Google Sheet** checked, Freefall creates one spreadsheet per search and updates the same Sheet after batches. Columns A–Z on the first tab are managed by Freefall. Keep the rows in order and put personal notes on a separate tab. Leave the browser tabs open while processing. The Sheets integration uses the web editor and can break if the page changes. If a write cannot be verified, the local record survives. Use **Sync in Chromium** to retry. **Copy table** also works without Google.
+6. Pause after the current batch or reopen a saved trip and approve unfinished listings to retry. The app or CLI server must stay running during research. Trip details, approvals, evidence and Sheet links are stored under `~/Library/Application Support/Freefall/Stays`. The separate `SheetsProfile` directory contains the signed-in browser session. Keep both private. No browser state or trip data belongs in source control.
+
 ### LiteLLM over SSH
 
 The LiteLLM option in Configure manually connects to the SSH server’s

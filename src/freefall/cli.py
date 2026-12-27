@@ -1683,6 +1683,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"freefall {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    from .stays.desk import main as stays_main
+
+    stays = sub.add_parser("stays", help="open the local accommodation research dashboard")
+    stays.add_argument("--no-open", action="store_true", help="print the private local link")
+    stays.set_defaults(func=stays_main)
+
     def common(sp):
         sp.add_argument("--config", help="TOML config path")
         sp.add_argument(

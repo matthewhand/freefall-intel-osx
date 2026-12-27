@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Freefall | Accommodation research</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7f8;color:#152d35;font:15px/1.5 -apple-system,BlinkMacSystemFont,sans-serif}
+main,header>div{width:min(94%,1320px);margin:auto}header{background:#12323d;color:white;padding:22px 0}header b{font-size:21px}
+nav,header div,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header select{margin-left:auto;max-width:60%}section{margin:24px 0;padding:22px;background:white;border:1px solid #d8e2e4;border-radius:13px}
+h1,h2,p{margin:0 0 12px}h1{font-size:26px}h2{font-size:19px}p,small{color:#47616d}small{display:block;font-size:13px}
+form{display:grid;gap:15px;grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}
+label{font-size:13px;font-weight:600}input,select,button,.button{padding:10px;border:1px solid #bdcdd0;border-radius:7px;background:white;font:inherit;color:#153743}
+input:not([type=checkbox]){display:block;width:100%;min-width:0;margin-top:5px}input[type=checkbox]{accent-color:#007568;width:18px;height:18px}
+button,.button{cursor:pointer;background:#007568;color:white;border:0;font-weight:600;text-decoration:none}button:disabled{opacity:.45;cursor:default}
+a{color:#006864}button.secondary,.button.secondary{background:#e4f2ef;color:#115347}form nav{grid-column:1/-1}
+.wrap{overflow:auto;max-height:60vh;margin-top:16px}table{border-collapse:collapse;width:100%;text-align:left;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:11px;border-bottom:1px solid #dde5e6;vertical-align:top}th{background:#eff5f5;position:sticky;top:0}
+td:nth-child(2){min-width:210px}td:nth-child(4){min-width:180px}td:nth-child(3){white-space:nowrap;font-weight:600}
+.yes{background:#ddf5e7}#message{color:#9a4019;font-weight:600;margin:10px auto}summary{cursor:pointer;font-weight:600}
+#prices{margin:16px 0;background:#ecf7f5;padding:13px}#prices strong{font-size:20px}#approvals input{width:114px}
+details[open]>summary{margin-bottom:16px}#status{padding:8px;background:#fff5da;color:#543f1c} [hidden]{display:none!important}
+</style>
+<header><div><b>Freefall</b> Accommodation research<select id="history" aria-label="Saved trips"></select></div></header>
+<main>
+<section><details id="new" open><summary>New search</summary>
+<form id="form">
+<label>Destination<input required name="city" placeholder="City, country" maxlength="100"></label>
+<label>Check-in<input required name="start" type="date"></label>
+<label>Check-out<input required name="end" type="date"></label>
+<label>Adults, one room<input name="adults" type="number" min="1" max="10" value="2" required></label>
+<label>Currency<select name="currency"><option>AUD</option><option>USD</option><option>EUR</option><option>NZD</option><option>GBP</option></select></label>
+<label>Listings per site<input type="number" name="limit" min="1" max="50" value="20" required></label>
+<label>Activity or landmark<input name="activity" placeholder="Optional landmark"></label>
+<label>Landmark coordinates<input name="coords" placeholder="Latitude, longitude"></label>
+<nav><button id="search">Search prices</button><label><input id="sample" type="checkbox"> Offline demo in AUD</label><label><input id="live" type="checkbox" checked> Live Google Sheet in Chromium</label></nav>
+</form><small>Choose off-peak weekdays unless attending an event. Live searches open Chromium. Prices are advertised stay totals. Check taxes, conditions and current availability before booking.</small>
+</details></section>
+<div role="alert" id="message"></div>
+<section id="results" hidden>
+<h1 id="title"></h1><p id="dates"></p><div id="status" role="status"></div>
+<nav id="sources"></nav><div id="prices" class="row"></div>
+<div id="approvals" class="row">
+<label>Stay minimum<input type="number" min="0" step="0.01" id="low"></label>
+<label>Stay maximum<input type="number" min="0" step="0.01" id="high"></label>
+<button class="secondary" id="select">Select in range</button><button id="approve">Approve photo review</button>
+</div>
+<button id="stop" hidden>Pause after batch</button>
+<small id="notice"></small>
+<div class="wrap"><table><thead><tr><th>Pick</th><th>Property / room</th><th>Stay</th><th>Bathtub evidence</th><th>Photos seen / found</th><th>Distance</th><th>Review</th></tr></thead><tbody id="offers"></tbody></table></div>
+</section>
+<section id="export" hidden><h2>Google Sheets</h2>
+<nav><button id="copy">Copy table</button><a class="secondary button" target="_blank" rel="noopener" href="https://sheets.new">Open blank Sheet</a>
+<button class="secondary" id="sync">Sync in Chromium</button><span id="sheet"></span></nav>
+<small>Sign in to Google in Freefall’s Chromium window. Each trip uses a dedicated Sheet. Freefall updates columns A–Z after each photo batch. Keep the rows in order and put personal notes in a separate tab.</small>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), token=location.hash.slice(1);
+let id='', trip, timer, busy=false;
+function tag(type,text,parent){let e=document.createElement(type);e.textContent=text;parent.append(e);return e}
+function link(url,text,parent){if(!url?.startsWith('https://'))return tag('span',text,parent);
+ let a=tag('a',text,parent);a.href=url;a.rel='noopener noreferrer';a.target='_blank';return a}
+async function call(action,data={}){
+ const response=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json','X-Freefall':token},body:JSON.stringify({id,action,...data})});
+ if(response.status===403)throw Error('Open a new private link from Freefall.');
+ const d=await response.json();if(!response.ok)throw Error(d.error);return d
+}
+function picks(){return Array.from(document.querySelectorAll('#offers input:checked'),e=>+e.value)}
+function inRange(x){return x.total && $('low').value!=='' && $('high').value!=='' && x.total>=+$('low').value && x.total<=+$('high').value}
+function count(){$('approve').textContent='Approve '+picks().length+' for review';$('approve').disabled=!picks().length||busy}
+function render(d,reset){
+ trip=d.trip;busy=!!d.active;
+ $('history').replaceChildren(new Option('Saved trips',''),...d.history.map(([v,n])=>new Option(n,v)));
+ $('history').value=id;$('search').disabled=busy;$('results').hidden=!trip;$('export').hidden=!trip||trip.sample||!trip.offers.length;
+ $('new').open=!trip;
+ if(!trip)return;
+ $('new').open=false;const t=trip, selected=reset?[]:picks(), money=n=>n.toLocaleString('en-AU',{style:'currency',currency:t.currency});
+ $('title').textContent=(t.sample?'Offline demo / ':'')+t.city;
+ $('dates').textContent=[t.start+' to '+t.end,t.nights+' nights',t.adults+' adults',t.currency,t.activity].filter(Boolean).join('  /  ');
+ $('status').textContent=t.error||t.syncError||({search:'Searching advertised rates…',prices:'Review stay totals and choose a price range.',review:'Reviewing approved galleries…',paused:'Paused. Select unfinished listings to retry.',reviewed:'Review finished. Check partial results and room scope.'}[t.stage]);
+ $('sources').replaceChildren();for(const [site,msg] of Object.entries(t.sources))link(t.links[site],site+' — '+msg,$('sources'));
+ $('prices').replaceChildren();tag('b',t.offers.length+' options',$('prices'));
+ t.band.forEach((v,i)=>tag('strong',['Low ','Median ','High '][i]+money(v),$('prices')));
+ if(reset||!$('high').value){$('low').value=0;$('high').value=t.band[2]??''}
+ $('approvals').hidden=busy||!t.band.length;
+ $('stop').hidden=d.active!==id||t.stage!=='review';
+ $('notice').textContent=t.sample?'Simulated photos. No LAN or Google calls.':'Only selected photos go to Muse Glimmer via SSH. A property photo may show another room. No visible tub is inconclusive. Distances to landmarks are straight-line estimates.';
+ $('offers').replaceChildren();
+ t.offers.forEach((x,i)=>{
+ const r=tag('tr','',$('offers')),cell=text=>tag('td',text,r);
+ const check=tag('input','',cell(''));check.type='checkbox';check.value=i;check.checked=selected.includes(i);check.disabled=busy||!x.total;check.onchange=count;
+ const title=cell('');link(t.sample?'':x.url,x.name,title);tag('small',x.room||x.site,title);tag('small',x.terms||'',title);
+ const details=tag('details','',title);tag('summary','Search card',details);tag('small',x.detail,details);
+ cell(x.total?money(x.total):'Unverified');
+ const evidence=cell(x.verdict);if(x.amenity)tag('small','Room text — '+x.amenity,evidence);for(const p of x.matches){r.className='yes';tag('small',p.evidence,evidence);link(p.url,p.scope+' #'+p.number,evidence)}
+ const photos=cell(x.seenCount+' / '+x.found);tag('small',x.scope||'',photos);if(x.note)tag('small',x.note,photos);
+ cell(x.km!==''?x.km+' km to '+t.activity:x.distance||'—');cell(x.status)
+ });
+ count();$('sync').disabled=busy;$('sheet').replaceChildren();
+ if(t.sheetURL)link(t.sheetURL,'Open trip Sheet',$('sheet'));if(t.syncError)tag('p',t.syncError,$('sheet'))
+}
+async function update(action='get',data={},reset=false){
+ clearTimeout(timer);$('message').textContent='';
+ try{
+ if(action!=='get'){const res=await call(action,data);if(res.id)id=res.id}
+ const d=await call('get');render(d,reset);
+ if(d.active) timer=setTimeout(()=>update(),4000)
+ }catch(e){$('message').textContent=e.message}
+}
+$('history').onchange=e=>{id=e.target.value;update('get',{},true)};
+$('form').onsubmit=e=>{e.preventDefault();let form=Object.fromEntries(new FormData(e.target));form.sample=$('sample').checked;form.live=$('live').checked;update('search',{form},true)};
+$('select').onclick=()=>{document.querySelectorAll('#offers input').forEach(e=>e.checked=!!inRange(trip.offers[e.value]));count()};
+$('approve').onclick=()=>update('approve',{ids:picks(),low:$('low').value,high:$('high').value},true);
+$('stop').onclick=()=>update('stop');$('sync').onclick=()=>update('sync');
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(trip.table);$('copy').textContent='Copied '+trip.offers.length+' listings';setTimeout(()=>$('copy').textContent='Copy table',4000)}catch(e){$('message').textContent=e.message}};
+update();
+</script></html>

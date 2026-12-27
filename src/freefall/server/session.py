@@ -1495,6 +1495,17 @@ class Session:
         if key is None and (listed := queue.split(text)) is not None:
             return await self.start_list(listed, mode, provider, decider, user)
         self.validate_mode(mode or self.mode)
+        if (
+            user
+            and key is None
+            and provider is None
+            and not self.private_capture
+            and (mode or self.mode) == "background"
+            and text.strip().lower().rstrip(".!") in {"accommodation research", "open accommodation research"}
+        ):
+            from ..stays.desk import launch
+
+            return self.start_instant(text, instant.Intent("open", text=launch()), mode, decider, user=user)
         routine = None
         if user and key is None and provider is None:
             routine = routines.match(self.routines, text)

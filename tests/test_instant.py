@@ -719,3 +719,25 @@ def test_open_my_projects_folder_runs_without_the_planner(monkeypatch, mac_home,
 
     asyncio.run(run())
     assert net.calls == []
+
+
+def test_accommodation_research_uses_background_gate(monkeypatch):
+    from freefall.stays import desk
+
+    url = "http://127.0.0.1:54321/#sample"
+    monkeypatch.setattr(desk, "launch", lambda: url)
+    NoNetwork(monkeypatch)
+
+    async def run():
+        async with client("background") as (ws, s):
+            await send(ws, "input.text.append", text="Open accommodation research")
+            safety = await until(ws, "computer.safety.finished")
+            assert safety["outcome"] == "allow"
+            cmd = (await until(ws, "computer.commands"))["cmds"][0]
+            assert cmd["line"] == f'open "{url}"'
+            assert cmd["mode"] == "background"
+            await ack(ws, cmd)
+            await until(ws, "task.updated", state="done")
+            await asyncio.wait_for(s.job, 1)
+
+    asyncio.run(run())

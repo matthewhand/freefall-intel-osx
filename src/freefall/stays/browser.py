@@ -4,7 +4,9 @@ import re
 from contextlib import contextmanager
 from urllib.parse import quote, urlencode, urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as BrowserTimeout
+
+from .pacing import pacer
 
 SITES = {
     "Booking.com": (
@@ -97,10 +99,23 @@ def browser(sample=False, visible=False):
             b.close()
 
 
-def visit(page, site, url):
+def check_page(page, site):
+    try:
+        text = page.locator("body").inner_text(timeout=3500)
+    except BrowserTimeout:
+        return
+    pacer.check(site, text)
+
+
+def visit(page, site, url, *, sample=False):
     if not safe(site, url):
         raise ValueError("Unexpected listing domain")
-    page.goto(url, wait_until="domcontentloaded", timeout=90000)
+    if not sample:
+        pacer.before(site)
+    response = page.goto(url, wait_until="domcontentloaded", timeout=90000)
+    if not sample:
+        pacer.check(site, status=response.status if response else None)
+        check_page(page, site)
     if not safe(site, page.url):
         raise ValueError("Site redirected to a different domain")
 
@@ -108,7 +123,7 @@ def visit(page, site, url):
 def search(context, trip, site, url):
     page = context.new_page()
     try:
-        visit(page, site, url)
+        visit(page, site, url, sample=trip["sample"])
         _, card, link, title, amount = SITES[site]
         page.locator(card).first.wait_for(state="attached", timeout=75000)
         if site == "Airbnb":
@@ -165,6 +180,10 @@ def search(context, trip, site, url):
         if not rows:
             raise ValueError("No usable cards. Check the search link for a changed layout or a challenge.")
         return list(rows.values())
+    except BrowserTimeout:
+        if not trip["sample"]:
+            check_page(page, site)
+        raise
     finally:
         page.close()
 
@@ -178,11 +197,20 @@ def valid_image(src):
     )
 
 
-def gallery(page, item):
+def gallery(page, item, *, sample=False):
+    try:
+        _gallery(page, item, sample)
+    except BrowserTimeout:
+        if not sample:
+            check_page(page, item["site"])
+        raise
+
+
+def _gallery(page, item, sample):
     from .records import coordinates
 
     site = item["site"]
-    visit(page, site, item["url"])
+    visit(page, site, item["url"], sample=sample)
     photos = {}
 
     def add(src, scope):

@@ -49,7 +49,7 @@ details[open]>summary{margin-bottom:16px}#status{padding:8px;background:#fff5da;
 </section>
 <section id="export" hidden><h2>Google Sheets</h2>
 <nav><button id="copy">Copy table</button><a class="secondary button" target="_blank" rel="noopener" href="https://sheets.new">Open blank Sheet</a>
-<button class="secondary" id="sync">Sync in Chromium</button><button id="audit" class="secondary">Save Muse audit</button><span id="sheet"></span></nav>
+<button class="secondary" id="sync">Sync in Chromium</button><button id="audit" class="secondary">Save photo audit</button><span id="sheet"></span></nav>
 <small>Sign in to Google in Freefall’s Chromium window. Each trip uses a dedicated Sheet. Freefall updates columns A–AR after each photo batch. Keep the rows in order and put personal notes in a separate tab.</small>
 </section>
 <p>Walking and driving routes use OSRM by FOSSGIS. <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/fixthemap">Fix the map</a>. Taxi estimates are per car on a weekday in daytime. Check current rates, traffic and extras.</p></main>
@@ -83,7 +83,7 @@ function render(d,reset){
  if(reset||!$('high').value){$('low').value=0;$('high').value=t.band[2]??''}
  $('approvals').hidden=busy||!t.band.length;
  $('stop').hidden=d.active!==id||t.stage!=='review';
- $('notice').textContent=t.sample?'Simulated photos. No LAN or Google calls.':'Only selected photos go to Muse Glimmer via SSH. A property photo may show another room. No visible tub is inconclusive. Distances to landmarks are straight-line estimates.';
+ $('notice').textContent=t.sample?'Simulated photos. No LAN or Google calls.':'Each batch uses the model selected in Freefall Settings → Models. Photos may go to a cloud provider. A property photo may show another room. No visible tub is inconclusive. Distances to landmarks are straight-line estimates.';
  $('offers').replaceChildren();
  t.offers.forEach((x,i)=>{
  const r=tag('tr','',$('offers')),cell=text=>tag('td',text,r);
@@ -118,7 +118,7 @@ $('stop').onclick=()=>update('stop');$('sync').onclick=()=>update('sync');
 $('audit').onclick=async()=>{try{
  const {entries}=await call('audit');
  const file=new Blob([JSON.stringify(entries,null,2)],{type:'application/json'});
- const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='Freefall-Muse-'+trip.start+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='Freefall-Photos-'+trip.start+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
  }catch(e){$('message').textContent=e.message}};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(trip.table);$('copy').textContent='Copied '+trip.offers.length+' listings';setTimeout(()=>$('copy').textContent='Copy table',4000)}catch(e){$('message').textContent=e.message}};
 update();

@@ -8,6 +8,7 @@ from .records import authorized, enrich, save, now
 from .live import workspace, shared
 from .sheets import Mirror
 from .vision import scan
+from .pacing import SitePaused
 
 
 def session(t):
@@ -53,6 +54,8 @@ def find(t):
                     items = search(context, t, site, url)
                     t["offers"].extend(enrich(x) for x in items)
                     t["sources"][site] = f"{sum(bool(x['total']) for x in items)} advertised prices"
+                except SitePaused as exc:
+                    t["sources"][site] = str(exc)
                 except Exception as exc:
                     t["sources"][site] = f"No verified prices ({type(exc).__name__}). Check search link."
                 save(t)
@@ -79,7 +82,7 @@ def investigate(t, stop: threading.Event):
                     if not x["photos"]:
                         page = context.new_page()
                         try:
-                            gallery(page, x)
+                            gallery(page, x, sample=t["sample"])
                         finally:
                             page.close()
                     if stop.is_set():
@@ -106,6 +109,9 @@ def investigate(t, stop: threading.Event):
                                 raise InterruptedError()
 
                         scan(x, checkpoint)
+                except SitePaused as exc:
+                    x["status"] = str(exc)
+                    stop.set()
                 except InterruptedError:
                     return
                 except Exception as exc:

@@ -1,16 +1,51 @@
-"""Use the existing SSH provider for contact sheets and single-photo verification."""
+"""Use the selected Freefall planner for contact sheets and single-photo verification."""
 
 import asyncio
 import hashlib
 import io
 import json
+import plistlib
+import subprocess
+import sys
 
 from PIL import Image, ImageDraw, ImageOps
 
-from ..providers import Frame, Message, get_provider
+from ..config import load_config
+from ..providers import Frame, Message, get_provider, spec_problem
 
-MODEL = "litellm:muse-glimmer"
 BATCH = 9
+
+
+def app_model():
+    """Read both settings together so a provider switch cannot mix two snapshots."""
+    if sys.platform != "darwin":
+        return None
+    from ..cli import APP_ID, APP_PROVIDERS
+
+    try:
+        result = subprocess.run(
+            ["/usr/bin/defaults", "export", APP_ID, "-"], capture_output=True, timeout=5, check=True
+        )
+        prefs = plistlib.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException) as exc:
+        raise ValueError("Could not read Freefall model settings. Check Settings > Models.") from exc
+    if "provider" not in prefs and "model" not in prefs:
+        return None
+    name = prefs.get("provider", "").strip().lower()
+    vendor = {"litellm": "litellm", "chatgpt plan": "chatgpt"}.get(name, APP_PROVIDERS.get(name))
+    model = prefs.get("model", "").strip()
+    if not vendor or not model:
+        raise ValueError("Choose a provider and model in Freefall Settings > Models.")
+    return f"{vendor}:{model}"
+
+
+def vision_config():
+    """Pin the app selection for one batch, including its retries."""
+    selected = app_model()
+    config = load_config(overrides={"provider": selected} if selected else None)
+    if "provider" not in config.named or config.provider.startswith("fake:") or spec_problem(config.provider):
+        raise ValueError("Choose a vision model in Freefall or use the offline demo.")
+    return config
 
 
 def photo(data):
@@ -39,18 +74,18 @@ def contact(images):
     return page
 
 
-async def ask(image, question, audit, indices):
+async def ask(image, question, audit, indices, config):
     image = image.copy()
     image.thumbnail((930, 738))
     data = io.BytesIO()
     image.save(data, "JPEG", quality=90)
     frame = Frame(data.getvalue(), *image.size, 0)
-    model = get_provider(MODEL)
-    if len(indices) > 1:
+    model = get_provider(config.provider, config)
+    if len(indices) > 1 and config.provider.startswith("litellm:"):
         model.reasoning_effort = "minimal"
     call = audit.begin(
         question,
-        MODEL,
+        config.provider,
         indices,
         *image.size,
         hashlib.sha256(data.getvalue()).hexdigest(),
@@ -74,7 +109,7 @@ async def ask(image, question, audit, indices):
         audit.finish(call, "".join(pieces), error, getattr(getattr(model, "timing", None), "truncated", False))
 
 
-async def inspect(images, audit):
+async def inspect(images, audit, config):
     question = (
         f"Which photos (1 to {len(images)}) show a possible bathtub? Ignore pools, sinks and text. "
         'Be quick. Just JSON {"candidates":[]} with the tile numbers inside brackets.'
@@ -82,11 +117,12 @@ async def inspect(images, audit):
     if len(images) == 1:
         ids = [1]
     else:
-        result = await ask(contact(images), question, audit, range(len(images)))
+        result = await ask(contact(images), question, audit, range(len(images)), config)
         ids = result["candidates"]
     if not isinstance(ids, list) or any(type(i) is not int or not 1 <= i <= len(images) for i in ids):
         raise ValueError("Invalid photo numbers")
     labels = [("Not visible", "") for _ in images]
+    failures = 0
     for i in sorted(set(ids)):
         try:
             answer = await ask(
@@ -98,36 +134,42 @@ async def inspect(images, audit):
                 ),
                 audit,
                 [i - 1],
+                config,
             )
             evidence = str(answer["evidence"])[:180]
             verdict = {"yes": "Tub visible", "no": "Not visible", "unclear": "Unclear"}[answer["tub"]]
             labels[i - 1] = (verdict if evidence.strip() else "Unclear", evidence)
         except Exception:
+            failures += 1
+            if failures == len(images):
+                raise
             labels[i - 1] = ("Unclear", "Individual verification failed")
     return labels
 
 
-def review(batch, item=None):
+def review(batch, item=None, *, config=None):
     from .audit import Audit
 
+    if config is None:
+        config = vision_config()
     audit = Audit(item or {}, [p for p, _ in batch])
     for attempt in range(2):
         try:
-            labels = asyncio.run(inspect([im for _, im in batch], audit))
+            labels = asyncio.run(inspect([im for _, im in batch], audit, config))
             break
         except Exception as exc:
             if isinstance(exc, ValueError) and len(batch) > 1:
                 audit.log("failed", requests=audit.requests, reason=type(exc).__name__, retry="single")
                 for pair in batch:
-                    review([pair], item)
+                    review([pair], item, config=config)
                 return
             if attempt:
                 audit.log("failed", requests=audit.requests, reason=type(exc).__name__)
-                raise RuntimeError("Muse Glimmer could not classify this batch. Retry from the saved log.") from exc
+                raise RuntimeError("The selected Freefall model could not classify this batch. Retry from the saved log.") from exc
     from .records import now
 
     for (record, _), (label, reason) in zip(batch, labels):
-        record.update(result=label, evidence=reason, model=MODEL, checked=now(), audit=audit.id)
+        record.update(result=label, evidence=reason, model=config.provider, checked=now(), audit=audit.id)
     audit.results()
 
 

@@ -235,7 +235,17 @@ def test_audit_matches_tile_numbers_to_individual_photos(monkeypatch, tmp_path):
             else:
                 yield '{"tub":"yes","evidence":"white rim and basin"}'
 
-    monkeypatch.setattr(vision, "get_provider", lambda _: Model())
+    selected = iter(["litellm:fixture-a", "litellm:fixture-b"])
+    monkeypatch.setattr(vision, "app_model", lambda: next(selected))
+    monkeypatch.setenv("FREEFALL_PROVIDER", "litellm:stale")
+    calls = []
+
+    def provider(spec, config):
+        assert spec == config.provider
+        calls.append(spec)
+        return Model()
+
+    monkeypatch.setattr(vision, "get_provider", provider)
     original = audit.Audit
     monkeypatch.setattr(audit, "Audit", lambda x, records: original(x, records, root=tmp_path))
     batch = [({"number": n, "scope": "Quoted room"}, Image.new("RGB", (160, 300))) for n in [10, 11]]
@@ -247,6 +257,10 @@ def test_audit_matches_tile_numbers_to_individual_photos(monkeypatch, tmp_path):
     assert events[4]["photos"][1]["result"] == "Tub visible"
     assert events[4]["photos"][0]["result"] == "Not visible"
     assert "white rim" in events[3]["response"]
+    assert calls == ["litellm:fixture-a"] * 2
+    assert events[0]["model"] == events[2]["model"] == batch[0][0]["model"] == calls[0]
+    vision.review(batch[:1])
+    assert calls[-1] == batch[0][0]["model"] == "litellm:fixture-b"
 
 
 def test_route_units_and_fare_rules(tmp_path, monkeypatch):
@@ -322,7 +336,10 @@ def test_incomplete_grid_falls_back_to_individual_images(monkeypatch, tmp_path):
     monkeypatch.setattr(audit, "Audit", lambda x, records: original(x, records, root=tmp_path))
     calls = []
 
-    async def inspect(images, audit):
+    monkeypatch.setattr(vision, "app_model", lambda: "litellm:fixture")
+
+    async def inspect(images, audit, config):
+        assert config.provider == "litellm:fixture"
         calls.append(len(images))
         if len(images) > 1:
             raise ValueError("Incomplete vision answer")
@@ -361,3 +378,87 @@ def test_daytime_meter_steps_and_dates():
     assert estimate("Seoul", {"metres": 1601})[:2] == [4900, "KRW"]
     assert estimate("Singapore", {"metres": 1400}, "2027-02-28")[0] == 4.87
     assert estimate("Singapore", {"metres": 1400}, "2027-03-01")[0] == 4.86
+
+
+@pytest.mark.parametrize(
+    "name,expected", [("LiteLLM", "litellm"), ("OpenAI", "openai"), ("Local", "ollama"), ("ChatGPT plan", "chatgpt")]
+)
+def test_photo_selection_reads_freefall_preferences(monkeypatch, name, expected):
+    from types import SimpleNamespace
+
+    import freefall.cli
+
+    def run(argv, **kwargs):
+        assert argv == ["/usr/bin/defaults", "export", freefall.cli.APP_ID, "-"]
+        return SimpleNamespace(stdout=vision.plistlib.dumps({"provider": name, "model": " test:vision "}))
+
+    monkeypatch.setattr(vision.sys, "platform", "darwin")
+    monkeypatch.setattr(vision.subprocess, "run", run)
+    assert vision.vision_config().provider == expected + ":test:vision"
+
+
+def test_photo_selection_without_app_uses_explicit_config(monkeypatch):
+    monkeypatch.setattr(vision, "app_model", lambda: None)
+    monkeypatch.setenv("FREEFALL_PROVIDER", "openai-compatible:test")
+    assert vision.vision_config().provider == "openai-compatible:test"
+    monkeypatch.setenv("FREEFALL_PROVIDER", "fake:demo")
+    with pytest.raises(ValueError, match="vision model"):
+        vision.vision_config()
+
+
+def test_per_site_delay_and_human_check():
+    from freefall.stays.pacing import Pacer, SitePaused
+
+    now = [0]
+    guard = Pacer(lambda: now[0], lambda delay: now.__setitem__(0, now[0] + delay))
+    guard.before("Expedia")
+    guard.before("Booking.com")
+    assert now[0] == 0
+    guard.before("Booking.com")
+    assert now[0] == 20
+    guard.before("Expedia")
+    assert now[0] == 60
+    guard.check("Expedia", "Sign in for this price")
+    with pytest.raises(SitePaused):
+        guard.check("Expedia", "Show us your human side...")
+    with pytest.raises(SitePaused):
+        guard.before("Expedia")
+    guard.before("Booking.com")
+    assert now[0] == 60
+
+
+@pytest.mark.parametrize("status", [403, 429])
+def test_access_status_stops_navigation(status):
+    from freefall.stays.pacing import Pacer, SitePaused
+
+    guard = Pacer()
+    with pytest.raises(SitePaused):
+        guard.check("Booking.com", status=status)
+    with pytest.raises(SitePaused):
+        guard.before("Booking.com")
+
+
+def test_challenge_stops_following_gallery(monkeypatch):
+    pytest.importorskip("playwright")
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from freefall.stays import jobs
+    from freefall.stays.pacing import SitePaused
+
+    calls = []
+    t = sample()
+    r.approve(t, 100, 400, [0, 1])
+    context = SimpleNamespace(new_page=lambda: SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(jobs, "session", lambda trip: nullcontext(context))
+    monkeypatch.setattr(jobs, "save", lambda trip: None)
+
+    def blocked(page, item, **kwargs):
+        calls.append(item["name"])
+        raise SitePaused("Human check")
+
+    monkeypatch.setattr(jobs, "gallery", blocked)
+    jobs.investigate(t, threading.Event())
+    assert t["stage"] == "paused"
+    assert len(calls) == 1
+    assert t["offers"][0]["status"] == "Human check"
+    assert t["offers"][1]["status"] == "Queued"

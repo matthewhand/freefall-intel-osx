@@ -151,7 +151,8 @@ import Testing
 
     @Test func aPaddedBufferChangeBelowTheFirstRowStillEncodesOnAHashCollision() throws {
         let first = try paddedWhite(padding: 0xAA)
-        #expect(ScreenCapturer.digest(first) == ScreenCapturer.digest(try SecureFieldMaskTests.white()))
+        let white = try SecureFieldMaskTests.white()
+        #expect(ScreenCapturer.digest(first) == ScreenCapturer.digest(white))
 
         let (c, box) = try capturer()
         c.pixelDigest = { _ in 42 }

@@ -12,15 +12,20 @@ This unofficial fork of [Freefall](https://github.com/walidboulanouar/freefall) 
 
 ## Build on Intel
 
+**Already installed?** Follow [Update without losing permissions](#update-without-losing-permissions).
+If you use the local MCP gateway helpers, skip straight to [Updating the gateway installation](#updating-the-gateway-installation).
+
 The upstream DMG and one-line installer below still require Apple silicon.
-Install Homebrew and Swift 6 Command Line Tools first.
+Install Homebrew and Swift 6 Command Line Tools first. Build outside iCloud Drive
+or other synced folders. Finder metadata in a synced bundle can cause signing to fail.
 
 ```sh
+mkdir -p ~/Developer && cd ~/Developer
 git clone https://github.com/matthewhand/freefall-intel-osx.git
 cd freefall-intel-osx
 brew install uv openssl@3 rust   # skip rust if rustup already provides cargo and rustc
 uv venv --python 3.12
-make app-adhoc
+make app
 make demo
 open app/build/Freefall.app
 ```
@@ -29,8 +34,68 @@ The first build compiles the pinned cryptography package with Rust and OpenSSL 3
 For a custom OpenSSL installation, export `OPENSSL_DIR` pointing at its prefix.
 Keep the checkout and its `.venv` in place. The app reads the Python path from
 `~/Library/Application Support/Freefall/brain.json`. Choose Demo to start without a key.
-To update this build, quit Freefall, run `git pull --ff-only` and repeat
-`make app-adhoc`. macOS may ask for permissions again after a rebuild.
+
+### Stable signing on the first build
+
+`make app` and its alias `make app-stable` use stable signing. The build reuses
+an existing Freefall signing keychain. Otherwise it selects a single available
+Apple Development identity or creates **Freefall Local Signing** on this Mac.
+The build log tells you which identity it used.
+
+For the local identity, keep both files private and in place. Never commit them.
+
+- `~/Library/Keychains/freefall-signing.keychain-db` holds the signing identity.
+- `~/Library/Application Support/Freefall/signing-keychain.pass` unlocks it for builds.
+
+On first launch, or when switching from ad hoc signing, open **System Settings →
+Privacy & Security**. Open **Accessibility** and **Screen & System Audio Recording**
+separately. In each list, enable Freefall. If an old entry is already on but access
+fails, remove only that Freefall entry and use **+** to add the app you actually
+launch. Press **⌘⇧G** in the picker to enter its full path. Quit and reopen
+Freefall after granting both permissions.
+
+### Update without losing permissions
+
+Keep the same signing identity, bundle ID and install location. Avoid
+`make app-adhoc` and `make forget-signing` for routine updates. The latter deletes
+the local identity. For the standard source install above, quit Freefall and run
+these commands in the existing checkout.
+
+```sh
+git pull --ff-only origin main &&
+make app &&
+codesign --verify --strict app/build/Freefall.app &&
+open app/build/Freefall.app
+```
+
+To compare identities, run `codesign -dr - app/build/Freefall.app` before and
+after updating. The `designated` requirement should stay the same even when the
+code hash changes. A requirement based only on `cdhash` indicates ad hoc signing.
+
+### Updating the gateway installation
+
+The tested Mac uses `~/Applications/Freefall.app` and a separate Python runtime.
+The two helpers below are **local to that Mac** and are absent from a fresh clone.
+For that installation, finish active tasks and run the following from the fork
+checkout instead of running `make app`, which rewrites `brain.json`.
+
+```sh
+git pull --ff-only origin main &&
+~/.local/bin/freefall-stable-build &&
+~/.local/bin/freefall-stable-install &&
+codesign --verify --strict ~/Applications/Freefall.app
+```
+
+The helpers build outside iCloud, check the pinned signing identity, back up the
+old app and restart the gateway. They update only the Mac app. If the Python
+backend changed, update the runtime referenced by `brain.json` to match the
+checkout before installing. The installer stops on a version mismatch.
+
+**Verified on the 2018 Intel MacBook Air.** We granted both permissions once
+on v0.6.0 build 1, then installed build 2 with a different code hash and the same
+signing identity. The MCP gateway received a screen image and operated Calculator
+before and after reinstalling. Calculator displayed `37 + 42 = 79` and then
+`37 + 49 = 86` without another permission grant.
 
 ## Accommodation research
 
@@ -404,11 +469,11 @@ Live mode is a preview. Results with real models are still being measured, and t
 Freefall for Mac is a menu-bar app in `app/` (Swift, macOS 14 or later). It captures the screen, streams it with your voice to the Freefall brain, and runs the brain's commands. Build it with the Command Line Tools; Xcode is not needed.
 
 ```bash
-make app                             # .venv brain + app/build/Freefall.app, ad-hoc signed
+make app                             # .venv brain + app/build/Freefall.app, stable signing
 make app-debug                       # same with a faster debug build
 ```
 
-Every ad-hoc build has a new signature, and macOS ties Screen Recording, Accessibility, Input Monitoring and Microphone to it, so after a rebuild those permissions quietly stop working (System Settings still shows them on, for the old build). If you rebuild often, use `make app-stable`: it creates a self-signed signing identity in its own keychain on the first run (`app/scripts/local-identity.sh`) and signs every later build with it, so the permissions you grant once are kept. The identity stays on your Mac and is not a Developer ID. Switching an existing install from ad-hoc to `make app-stable` needs one last round of granting.
+Both targets use stable signing by default. See [Stable signing on the first build](#stable-signing-on-the-first-build) and [Update without losing permissions](#update-without-losing-permissions) before replacing an existing installation.
 
 When nothing answers at the brain URL (`ws://127.0.0.1:8765/v1/session` by default), the app starts the brain from this folder's `.venv` (or with `uv run`) using the model you picked, and stops it when you quit. The key you paste in onboarding or Settings is stored in your login Keychain and handed only to that brain process, as its environment: never over the network, never to files or logs. Saving a key or picking another model restarts that brain, so a pasted key works right away. If something is missing, the popover says what to run. The brain's log is `~/Library/Logs/Freefall/brain.log`.
 

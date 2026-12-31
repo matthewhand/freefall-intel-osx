@@ -127,6 +127,9 @@ def test_intel_source_update(monkeypatch):
     out = update.check("0.3.1")
     assert out["status"] == "no_build"
     assert "Intel" in out["message"]
+    assert "same signing identity" in out["message"]
+    assert "make app." in out["message"]
+    assert "app-adhoc" not in out["message"]
 
 
 def test_no_build_for_platform(gh, feed_dir, key):

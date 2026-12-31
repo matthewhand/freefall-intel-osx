@@ -1,5 +1,11 @@
 # Freefall for Intel Macs
 
+**Maintenance mode** · [v0.6.0-intel.1 source release](https://github.com/matthewhand/freefall-intel-osx/releases/tag/v0.6.0-intel.1) · [Watch the Calculator demo (MP4)](https://github.com/matthewhand/freefall-intel-osx/releases/download/v0.6.0-intel.1/Freefall-Intel-demo.mp4)
+
+This fork accepts compatibility, security and regression fixes for Intel Macs.
+See the [seven-file port and maintenance guide](docs/intel-maintenance.md) for
+the original patch, upstream update procedure and regression checks.
+
 **Tested on a [MacBook Air (Retina, 13-inch, 2018)](https://support.apple.com/en-us/102869) (`MacBookAir8,1`).** We built and ran the native `x86_64` app on macOS Sonoma 14.8.9 with a 1.6 GHz Intel Core i5-8210Y and 8 GB of RAM. We tested local speech recognition, Calculator control and browser automation with vision and planning hosted on the LAN.
 
 This unofficial fork of [Freefall](https://github.com/walidboulanouar/freefall) adds support for building and running the app on Intel Macs (x86_64) with macOS 14 or later.

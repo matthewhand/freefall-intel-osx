@@ -424,7 +424,7 @@ def check(
         return {
             **base,
             "status": "no_build",
-            "message": "Intel Macs use source builds. Update your fork and rebuild with make app-adhoc.",
+            "message": "Intel Macs use source builds. Update your fork and rebuild with the same signing identity. For standard installs, use make app.",
         }
     keys = load_keys(feed.keys_file)
     if not keys:

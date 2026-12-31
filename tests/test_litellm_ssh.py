@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 
@@ -17,7 +18,7 @@ def test_litellm_is_remote_and_does_not_inherit_keys(monkeypatch):
 
 
 def test_litellm_requires_an_explicit_ssh_destination(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
     with pytest.raises(ProviderError):
         destination()
     path = tmp_path / ".config/freefall/litellm-ssh"
@@ -25,8 +26,8 @@ def test_litellm_requires_an_explicit_ssh_destination(tmp_path, monkeypatch):
     path.write_text("-oProxyCommand=bad")
     with pytest.raises(ProviderError):
         destination()
-    path.write_text("user@server.local\n")
-    assert destination() == "user@server.local"
+    path.write_text("user@server\n")
+    assert destination() == "user@server"
 
 
 def test_failed_ssh_never_uses_http_fallback(monkeypatch):

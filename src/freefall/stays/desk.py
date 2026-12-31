@@ -3,6 +3,7 @@
 import json
 import re
 import secrets
+import socketserver
 import threading
 from queue import Empty, Queue
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -120,6 +121,14 @@ def action(d):
     return dict(id=t["id"])
 
 
+class DeskServer(ThreadingHTTPServer):
+    """Bind directly to loopback without a reverse DNS lookup on macOS."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -170,7 +179,7 @@ def launch():
     global _server
     with _lock:
         if _server is None:
-            _server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            _server = DeskServer(("127.0.0.1", 0), Handler)
             _server.host = f"127.0.0.1:{_server.server_port}"
             _server.token = secrets.token_urlsafe(24)
             threading.Thread(target=_server.serve_forever, daemon=True).start()

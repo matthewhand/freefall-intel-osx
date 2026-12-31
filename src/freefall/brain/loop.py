@@ -9743,10 +9743,15 @@ class Brain:
             replan_task = asyncio.create_task(self._replan_watch(request_t))
         stream = None
         if (
-            turn == 1 and self.provider.name == "litellm:muse-glimmer"
-            and self.cfg.app_client and self.cfg.background and not self.cfg.guide
+            turn == 1
+            and self.provider.name == "litellm:muse-glimmer"
+            and self.cfg.app_client
+            and self.cfg.background
+            and not self.cfg.guide
             and resolve_platform(self.cfg.platform) == "macos"
-            and not self.confirmed and not self.gate.held and not parts["app_notes"]
+            and not self.confirmed
+            and not self.gate.held
+            and not parts["app_notes"]
         ):
             from .calculator import calculator_stream
 

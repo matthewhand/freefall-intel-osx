@@ -11,8 +11,14 @@ _REQUEST = re.compile(
     re.IGNORECASE,
 )
 _KEYS = {
-    "+": "shift+equal", "plus": "shift+equal", "-": "minus", "minus": "minus",
-    "*": "shift+8", "times": "shift+8", "/": "/", "divided by": "/",
+    "+": "shift+equal",
+    "plus": "shift+equal",
+    "-": "minus",
+    "minus": "minus",
+    "*": "shift+8",
+    "times": "shift+8",
+    "/": "/",
+    "divided by": "/",
 }
 _PROMPT = """Plan a macOS Calculator task. Output only plain Freefall command lines, no markdown or explanation.
 First line: open "Calculator"

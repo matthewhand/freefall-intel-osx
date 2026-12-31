@@ -165,7 +165,8 @@ def estimate(city, car, start=""):
         unit = 0.27 if "2026-03-24" <= start <= "2027-02-28" else 0.26
         steps = math.ceil(max(0, car["metres"] - 1000) / 400)
         return [
-            round(4.60 + steps * unit, 2), "SGD",
+            round(4.60 + steps * unit, 2),
+            "SGD",
             f"CDG Prius off-peak 4.60 for 1 km, then {unit} per 400 m, excludes surcharges",
             "https://www.cdgtaxi.com.sg/fares_oct/",
         ]

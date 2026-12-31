@@ -462,3 +462,17 @@ def test_challenge_stops_following_gallery(monkeypatch):
     assert len(calls) == 1
     assert t["offers"][0]["status"] == "Human check"
     assert t["offers"][1]["status"] == "Queued"
+
+
+def test_desk_server_binds_without_hostname_lookup(monkeypatch):
+    import socket
+
+    from freefall.stays.desk import DeskServer, Handler
+
+    def unexpected_lookup(*args):
+        raise AssertionError("loopback bind attempted a reverse lookup")
+
+    monkeypatch.setattr(socket, "getfqdn", unexpected_lookup)
+    with DeskServer(("127.0.0.1", 0), Handler) as server:
+        assert server.server_name == "127.0.0.1"
+        assert server.server_port > 0

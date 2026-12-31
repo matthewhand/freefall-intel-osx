@@ -30,7 +30,7 @@ def test_retry_before_any_action():
     assert collect(PLAN[:-26], PLAN) == PLAN + "\n"
 
 
-@pytest.mark.parametrize("bad", ["open \"Mail\"", "press return", "press 3", "press 2\npress 2"])
+@pytest.mark.parametrize("bad", ['open "Mail"', "press return", "press 3", "press 2\npress 2"])
 def test_wrong_commands_fail_closed(bad):
     with pytest.raises(ProviderError):
         collect(PLAN.replace("press 2", bad), "")

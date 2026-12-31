@@ -1,6 +1,7 @@
 """OpenAI-compatible LiteLLM via a private, per-request SSH forward."""
 
 import asyncio
+import os
 import re
 import tempfile
 from contextlib import suppress
@@ -36,13 +37,22 @@ class LiteLLMProvider(OpenAICompatibleProvider):
         # A Unix socket avoids opening a TCP listener and cannot accidentally
         # deliver a screenshot to a different service occupying a local port.
         host = destination()
-        with tempfile.TemporaryDirectory(prefix="ff-", dir="/tmp") as folder:
+        # Keep Unix socket paths short on macOS. Windows has no /tmp.
+        with tempfile.TemporaryDirectory(prefix="ff-", dir="/tmp" if os.name == "posix" else None) as folder:
             sock = Path(folder) / "api"
             proc = await asyncio.create_subprocess_exec(
-                "/usr/bin/ssh", "-NT", "-S", "none", "-oBatchMode=yes",
-                "-oStrictHostKeyChecking=yes", "-oExitOnForwardFailure=yes",
-                "-oConnectTimeout=8", "-oServerAliveInterval=15",
-                "-L", f"{sock}:127.0.0.1:8000", host,
+                "/usr/bin/ssh",
+                "-NT",
+                "-S",
+                "none",
+                "-oBatchMode=yes",
+                "-oStrictHostKeyChecking=yes",
+                "-oExitOnForwardFailure=yes",
+                "-oConnectTimeout=8",
+                "-oServerAliveInterval=15",
+                "-L",
+                f"{sock}:127.0.0.1:8000",
+                host,
                 stdin=asyncio.subprocess.DEVNULL,
             )
             try:

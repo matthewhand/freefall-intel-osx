@@ -165,7 +165,9 @@ def review(batch, item=None, *, config=None):
                 return
             if attempt:
                 audit.log("failed", requests=audit.requests, reason=type(exc).__name__)
-                raise RuntimeError("The selected Freefall model could not classify this batch. Retry from the saved log.") from exc
+                raise RuntimeError(
+                    "The selected Freefall model could not classify this batch. Retry from the saved log."
+                ) from exc
     from .records import now
 
     for (record, _), (label, reason) in zip(batch, labels):

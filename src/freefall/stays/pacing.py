@@ -1,4 +1,5 @@
 """Space public listing visits. A challenge requires a human decision."""
+
 import re
 import time
 from threading import Lock
